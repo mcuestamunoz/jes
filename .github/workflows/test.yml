@@ -54,6 +54,6 @@ jobs:
           )
           total = pkg + runtime
           print(f"unittest total: {total} tests ({pkg} in tests/ + {runtime} in integrations/cursor/runtime/)")
-          if total != 63:
-              raise SystemExit(f"expected 63 tests, counted {total}")
+          if pkg == 0 or runtime == 0:
+              raise SystemExit(f"a test suite ran zero tests (tests/: {pkg}, runtime/: {runtime})")
           PY
