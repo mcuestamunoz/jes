@@ -1,8 +1,9 @@
 """Portable Engineering State commands.
 
 The project is the current directory, or ``--root``. The state file is
-``.jes/state/engineering_state.json`` there, or ``--state``. This module
-does not use its own file path to find a repository.
+``.jes/state/<branch>.json`` there (git branch, or ``JES_BRANCH`` / ``--branch``),
+or ``--state``. Legacy ``engineering_state.json`` is imported only via ``jes state migrate``.
+This module does not use its own file path to find a repository.
 
 The mode is always an argument. There is no English keyword list here.
 Validation is ``jes.check.validate_state`` and the one schema next to that module.
@@ -17,6 +18,13 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from jes.branch import (
+    LEGACY_HISTORY_NAME,
+    LEGACY_STATE_NAME,
+    branch_encode,
+    detect_branch,
+    exit_missing_state,
+)
 from jes.check import SCHEMA_PATH, check_path, validate_state
 
 CHECKLIST = ["code", "tests", "docs", "contracts", "workflow"]
@@ -46,34 +54,53 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def resolve_state_path(state: str | None = None, root: str | None = None) -> Path:
-    """State file for a project. Never derived from this module's location."""
+def resolve_state_path(
+    state: str | None = None,
+    root: str | None = None,
+    branch: str | None = None,
+) -> Path:
+    """Canonical state file path for a project branch. Never derived from this package."""
     if state:
         return Path(state)
     base = Path(root) if root else Path.cwd()
-    return base / ".jes" / "state" / "engineering_state.json"
+    branch_key = detect_branch(base, branch)
+    stem = branch_encode(branch_key)
+    return base / ".jes" / "state" / f"{stem}.json"
+
+
+def legacy_state_path(root: Path) -> Path:
+    return root / ".jes" / "state" / LEGACY_STATE_NAME
+
+
+def legacy_history_path(root: Path) -> Path:
+    return root / ".jes" / "state" / LEGACY_HISTORY_NAME
 
 
 def project_root(state_file: Path, root: str | Path | None = None) -> Path:
-    """Directory that owns ``.jes/state/history.jsonl``.
+    """Directory that owns per-branch ``.jes/state/*.history.jsonl``.
 
-    ``--root`` wins. Otherwise a state file at ``<project>/.jes/state/engineering_state.json``
-    names that project. Any other state path keeps history beside that file's parent
-    so a caller cannot write into a different repository by accident.
+    ``--root`` wins. Otherwise a file under ``<project>/.jes/state/`` names that project.
+    Any other state path keeps history beside that file's parent so a caller cannot write
+    into a different repository by accident.
     """
     if root:
         return Path(root)
-    if (
-        state_file.name == "engineering_state.json"
-        and state_file.parent.name == "state"
-        and state_file.parent.parent.name == ".jes"
-    ):
+    if state_file.parent.name == "state" and state_file.parent.parent.name == ".jes":
         return state_file.parent.parent.parent
     return state_file.parent
 
 
-def history_path(root: Path) -> Path:
-    return root / ".jes" / "state" / "history.jsonl"
+def history_path_for_state(state_file: Path) -> Path:
+    """Append-only history beside the canonical per-branch state file."""
+    stem = state_file.stem
+    return state_file.parent / f"{stem}.history.jsonl"
+
+
+def history_path(root: Path, branch: str | None = None, state_file: Path | None = None) -> Path:
+    """History file for the resolved branch state (or explicit ``state_file``)."""
+    if state_file is not None:
+        return history_path_for_state(state_file)
+    return history_path_for_state(resolve_state_path(root=str(root), branch=branch))
 
 
 def empty_state() -> dict:
@@ -305,16 +332,20 @@ def history_record(
     }
 
 
-def append_history(root: Path, record: dict) -> None:
+def append_history(canonical_state: Path, record: dict, root: str | Path | None = None) -> None:
     """Append one JSON line. Existing lines are never rewritten or deleted."""
-    path = history_path(root)
+    path = history_path_for_state(canonical_state)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def read_history(root: Path, wo: str | None = None) -> list[dict]:
-    path = history_path(root)
+def read_history(
+    canonical_state: Path,
+    wo: str | None = None,
+    root: str | Path | None = None,
+) -> list[dict]:
+    path = history_path_for_state(canonical_state)
     if not path.is_file():
         return []
     rows: list[dict] = []
@@ -339,6 +370,38 @@ def exit_on_bad_file(exc: StateFileError) -> int:
     return 2
 
 
+def cmd_migrate(path: Path, root: str | Path | None = None, force: bool = False) -> int:
+    """Copy legacy single-file state and history into the current branch paths."""
+    project = project_root(path, root)
+    legacy = legacy_state_path(project)
+    if not legacy.is_file():
+        print("ERROR")
+        print("- legacy state file not found")
+        return 2
+    if path.is_file() and not force:
+        print("ERROR")
+        print("- branch state file already exists (use --force to overwrite)")
+        return 2
+    try:
+        data = read_state(legacy)
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
+    write_state(data, path)
+    hist_legacy = legacy_history_path(project)
+    hist_branch = history_path_for_state(path)
+    if hist_legacy.is_file():
+        hist_branch.parent.mkdir(parents=True, exist_ok=True)
+        if hist_branch.is_file() and not force:
+            print("ERROR")
+            print("- branch history file already exists (use --force to overwrite)")
+            return 2
+        hist_branch.write_text(hist_legacy.read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"MIGRATED {legacy} -> {path}")
+    if hist_legacy.is_file():
+        print(f"MIGRATED {hist_legacy} -> {hist_branch}")
+    return 0
+
+
 def cmd_new(
     mode: str,
     path: Path,
@@ -350,6 +413,7 @@ def cmd_new(
     report: str | None = None,
     tests: str | None = None,
 ) -> int:
+    project = project_root(path, root)
     try:
         previous = read_state(path) if path.exists() else empty_state()
     except StateFileError as exc:
@@ -366,9 +430,8 @@ def cmd_new(
             print(f"- {item}")
         return 1
     write_state(state, path)
-    project = project_root(path, root)
     append_history(
-        project,
+        path,
         history_record(
             project,
             previous.get("current_mode"),
@@ -379,6 +442,7 @@ def cmd_new(
             report=report,
             tests=tests,
         ),
+        root=root,
     )
     print(f"CREATED {path}")
     # HUD stays hidden unless the new cycle is blocked or awaiting approval.
@@ -396,6 +460,7 @@ def cmd_interpret(
     scope: str | None = None,
     persist: bool = True,
     force_hud: bool = False,
+    root: str | Path | None = None,
 ) -> int:
     """Create or restore a cycle. ``mode`` is required. No keyword list."""
     if mode not in MODES:
@@ -404,10 +469,10 @@ def cmd_interpret(
         return 2
     text = message.strip()
     try:
-        existing = read_state(path)
+        existing = read_state(path) if path.exists() else empty_state()
     except StateFileError as exc:
         return exit_on_bad_file(exc)
-    if is_live(existing) and existing.get("cycle_intent"):
+    if path.exists() and is_live(existing) and existing.get("cycle_intent"):
         if existing["cycle_intent"].strip().lower() == text.lower():
             print("RESTORE")
             if should_show_hud(existing):
@@ -458,6 +523,8 @@ def cmd_move(
     ``reason`` is stored in ``movement_trigger.reason``. A legacy ``note`` on
     disk is a read alias and is not written back.
     """
+    if not path.is_file():
+        return exit_missing_state(path)
     try:
         state = read_state(path)
     except StateFileError as exc:
@@ -502,7 +569,7 @@ def cmd_move(
     write_state(state, path)
     project = project_root(path, root)
     append_history(
-        project,
+        path,
         history_record(
             project,
             from_mode,
@@ -513,6 +580,7 @@ def cmd_move(
             report=report,
             tests=tests,
         ),
+        root=root,
     )
     print("MOVED")
     print(f"current_mode: {state['current_mode']}")
@@ -528,10 +596,9 @@ def cmd_show(
     wo: str | None = None,
     root: str | Path | None = None,
 ) -> int:
-    project = project_root(path, root)
     if history:
         try:
-            rows = read_history(project, wo)
+            rows = read_history(path, wo, root=root)
         except StateFileError as exc:
             return exit_on_bad_file(exc)
         print("HISTORY")
@@ -541,6 +608,8 @@ def cmd_show(
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
         return 0
+    if not path.is_file():
+        return exit_missing_state(path)
     try:
         state = read_state(path)
     except StateFileError as exc:
@@ -551,6 +620,6 @@ def cmd_show(
     return 0
 
 
-def cmd_validate(path: Path) -> int:
+def cmd_validate(path: Path, root: str | Path | None = None) -> int:
     """Same function as ``jes check``."""
-    return check_path(path)
+    return check_path(path, root=root)

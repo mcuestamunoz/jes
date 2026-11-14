@@ -6,7 +6,7 @@ They read the current directory. This file is not installed into other repos.
 
 The keyword lists in ``looks_like_cycle_intent`` and ``infer_initial_mode``
 exist only so ``validation/scenario_*.md`` can run without ``--mode``.
-``STATE_PATH`` points at this repository on purpose (``parents[3]``).
+``STATE_PATH`` resolves per git branch for this repository (``parents[3]``).
 
 ``validate_state`` is ``jes.check.validate_state``. Move, save, and the HUD
 call ``jes.state``.
@@ -37,19 +37,23 @@ from jes.state import (  # noqa: E402
     normalize_movement_trigger,
     read_state,
     render_hud,
+    resolve_state_path,
     should_show_hud,
     write_state,
 )
+from jes.branch import exit_missing_state  # noqa: E402
 from jes.check import check_path  # noqa: E402
 
 # Jes-internal. Scenarios write this repository's state file, not the cwd.
 ROOT = Path(__file__).resolve().parents[3]
-STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
+STATE_PATH = resolve_state_path(root=str(ROOT))
 
 EMPTY_NOTE = empty_state()
 
 
 def load_state() -> dict:
+    if not STATE_PATH.is_file():
+        raise SystemExit(exit_missing_state(STATE_PATH))
     try:
         return read_state(STATE_PATH)
     except StateFileError as exc:

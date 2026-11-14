@@ -122,12 +122,12 @@ def validate_state(state: dict) -> list[str]:
     return invariant_errors(state)
 
 
-def check_path(path: Path) -> int:
+def check_path(path: Path, root: Path | str | None = None) -> int:
     """Return 0 valid, 1 invalid, 2 missing file or unreadable JSON."""
+    from jes.branch import exit_missing_state
+
     if not path.is_file():
-        print("ERROR")
-        print(f"- state file not found: {path}")
-        return 2
+        return exit_missing_state(path)
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:

@@ -74,18 +74,18 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 
 If you use `pip install --user`, executables land in `~/.local/bin`; that directory must be on your PATH or the shell will not find `jes`. The package declares only the `jes` entry point (`pyproject.toml`); **`python -m jes` is not supported** (there is no `jes.__main__`).
 
-**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), the state file is `.jes/state/engineering_state.json` in that project. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` read that JSON path from the current directory. Create the file with an explicit mode (no keyword guess):
+**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), each git branch gets its own snapshot: `.jes/state/<branch>.json` (branch name URL-encoded, e.g. `main.json` or `cursor%2Ffeature.json`). Non-git checkouts use `default.json`. Upgrading from `.jes/state/engineering_state.json` is explicit: `jes state migrate` (reads do not use the legacy file). The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` resolve the path from the current directory. Create the file with an explicit mode (no keyword guess):
 
 ```bash
 jes state new --mode Explore
 ```
 
-**Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, `.jes/state/engineering_state.json`, and the Work Order template if you use one. Do not paste Core text into that file.
+**Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, the per-branch state path for the current git branch (`.jes/state/<branch>.json`), and the Work Order template if you use one. In CI the checkout is often detached: set `JES_BRANCH` to the branch under test (GitHub Actions: `JES_BRANCH: ${{ github.head_ref || github.ref_name }}`) and the same value in the `AGENTS.md` blurb if agents run there. Do not paste Core text into that file.
 
 **Template paragraph for `AGENTS.md` (paste and adjust):**
 
 ```markdown
-This project uses JES (version pinned in methodology notes). Read the JES README adoption list before changing engineering state. Live cycle state is `.jes/state/engineering_state.json`. Start or resume a cycle with `jes state interpret --mode <Mode> --message "..."`; add `--no-persist` to preview without writing. If `jes state move` exits 2 with `REFUSED: authority_gates pending`, stop: do not force the move and do not edit the state JSON — report each gate string to the Engineer. After the Engineer clears `authority_gates`, retry the move with `jes state move --mode ... --trigger <type> [--reason text]`. Run `jes check` when your workflow requires it.
+This project uses JES (version pinned in methodology notes). Read the JES README adoption list before changing engineering state. Live cycle state is `.jes/state/<branch>.json` for the current git branch (set `JES_BRANCH` in CI). Start or resume a cycle with `jes state interpret --mode <Mode> --message "..."`; add `--no-persist` to preview without writing. If `jes state move` exits 2 with `REFUSED: authority_gates pending`, stop: do not force the move and do not edit the state JSON — report each gate string to the Engineer. After the Engineer clears `authority_gates` in that branch state file, retry the move with `jes state move --mode ... --trigger <type> [--reason text]`. Run `jes check` when your workflow requires it.
 ```
 
 **Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
@@ -97,11 +97,18 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+Default path: `.jes/state/<branch>.json` from git (or `default.json` / `JES_BRANCH` / `--branch`). `--state` selects another file. Missing file exits 2 with a hint to run `jes state new` or `jes state migrate`. `jes state migrate` is the only command that reads legacy `engineering_state.json`. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+
+**CI / detached HEAD:** git checkout in CI is usually detached. Set `JES_BRANCH` (or pass `jes --branch`) so state resolves to the PR branch, not `detached-<sha>`:
+
+```yaml
+env:
+  JES_BRANCH: ${{ github.head_ref || github.ref_name }}
+```
 
 **Validation entry points:** `jes check` and `jes state validate` call `jes.check.check_path`, which reads the file, prints `VALID` / `INVALID` / `ERROR`, and sets the exit code. **Pure check logic:** `jes.check.validate_state` (schema first, then invariants). **Schema:** a single file, [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json) (package data beside `jes.check`).
 
-**Atomic writes:** `jes state new`, `interpret` (when persisting), and `move` call `jes.state.write_state`: JSON is written to a temp file in the same directory, flushed and `fsync`’d, then committed with `os.replace`. History is appended only after that write succeeds, so a failed replace leaves the previous state and the previous `history.jsonl` unchanged. See [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md). Invariant 3 is strict: `open_questions` with `current_mode` Build requires `execution_status` `blocked`; there is no field for a minimum-cycle acceptance ([`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md), Engineer decision 2026-11-14).
+**Atomic writes:** `jes state new`, `interpret` (when persisting), and `move` call `jes.state.write_state`: JSON is written to a temp file in the same directory, flushed and `fsync`’d, then committed with `os.replace`. History is appended only after that write succeeds, so a failed replace leaves the previous state and the previous branch `history.jsonl` unchanged. See [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md). Invariant 3 is strict: `open_questions` with `current_mode` Build requires `execution_status` `blocked`; there is no field for a minimum-cycle acceptance ([`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md), Engineer decision 2026-11-14).
 
 ### Start a cycle, and close it
 
@@ -134,7 +141,7 @@ Both flags are required. Preview without persisting:
 jes state interpret --message "Map auth boundaries for the API." --mode Analyze --no-persist
 ```
 
-With `--no-persist`, the command prints `CREATE_SESSION`, the HUD when applicable, and the JSON snapshot; it does not write `.jes/state/engineering_state.json`.
+With `--no-persist`, the command prints `CREATE_SESSION`, the HUD when applicable, and the JSON snapshot; it does not write the per-branch state file (`.jes/state/<branch>.json`).
 
 When a live cycle already has `cycle_intent` set (`src/jes/state.py` `cmd_interpret`):
 
@@ -157,9 +164,9 @@ REFUSED: authority_gates pending
 
 Exit code is **2** (refusal, not an invalid schema).
 
-**Agent:** stop; do not use undocumented flags; do not edit `engineering_state.json` to clear gates; report each pending gate string to the Engineer and wait.
+**Agent:** stop; do not use undocumented flags; do not edit the branch state JSON to clear gates; report each pending gate string to the Engineer and wait.
 
-**Clearing gates with the current CLI:** there is **no** `jes state` subcommand or flag that clears `authority_gates`. A refused `jes state move` cannot express Engineer acceptance. The Engineer clears gates by updating `.jes/state/engineering_state.json` (typically setting `authority_gates` to `[]` or removing resolved entries). The agent may then retry `jes state move`. `jes check` also rejects `execution_status: closed` while gates remain (invariant 9).
+**Clearing gates with the current CLI:** there is **no** `jes state` subcommand or flag that clears `authority_gates`. A refused `jes state move` cannot express Engineer acceptance. The Engineer clears gates by updating the current branch file `.jes/state/<branch>.json` (typically setting `authority_gates` to `[]` or removing resolved entries). The agent may then retry `jes state move`. `jes check` also rejects `execution_status: closed` while gates remain (invariant 9).
 
 `jes state validate` is the same check as `jes check` (both use `check_path`).
 
@@ -179,7 +186,7 @@ Optional flags on `jes state` subcommands (from `jes state <subcommand> --help`)
 | `--no-persist` | — | print without writing | — |
 | `--reason` / `--note` | — | — | text for `movement_trigger.reason` (`--note` is a flag alias) |
 
-`jes state new` and `jes state move` append one line to `.jes/state/history.jsonl`. The line is a pointer: time, from mode, to mode, Work Order id, reason, git commit, and paths of a contract, report, or tests when those paths are known. It does not store the text of those files. The file is committed with the project. It is an index so an engineer or an agent can find a refactor, a review, or a document again. It is not the source of truth. If it disagrees with the code, a contract, a Work Order, or git, those win. `jes state show --history` lists the lines. `--wo <id>` keeps one Work Order.
+`jes state new` and `jes state move` append one line to `.jes/state/<branch>.history.jsonl` (same branch key as the state file). The line is a pointer: time, from mode, to mode, Work Order id, reason, git commit, and paths of a contract, report, or tests when those paths are known. It does not store the text of those files. The file is committed with the project. It is an index so an engineer or an agent can find a refactor, a review, or a document again. It is not the source of truth. If it disagrees with the code, a contract, a Work Order, or git, those win. `jes state show --history` lists the lines. `--wo <id>` keeps one Work Order.
 
 A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`](integrations/cursor/runtime/state_tool.py), and only so this repository's own scenarios can run. That script is not installed into other projects. It treats `plan` as a substring, so `explanation` is classified as Plan. Do not use it as the way to adopt JES. The limit is recorded in [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md) and in [`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md) (2026-11-14).
 

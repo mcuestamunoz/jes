@@ -10,9 +10,9 @@ Portable commands, for any repository, are in the `jes` package:
 - `jes state show`
 - `jes state validate` (same function as `jes check`)
 
-They read `.jes/state/engineering_state.json` in the current directory, or `--state` / `--root`.
+They read `.jes/state/<branch>.json` in the current directory (git branch, or `JES_BRANCH` / `--branch`; non-git `default.json`), or `--state` / `--root`. CI must set `JES_BRANCH` on detached checkouts. Legacy `engineering_state.json` is imported only via `jes state migrate`.
 
-`jes state new` and `jes state move` append a pointer line to `.jes/state/history.jsonl`. The file is versioned with the project and is not git-ignored. It helps an engineer or an agent find a refactor, a review, or a document. It is never the source of truth: the code, contracts, Work Orders, and git win if they disagree. `jes state show --history` lists it. `--wo <id>` filters by Work Order id.
+`jes state new` and `jes state move` append a pointer line to `.jes/state/<branch>.history.jsonl`. The file is versioned with the project and is not git-ignored. It helps an engineer or an agent find a refactor, a review, or a document. It is never the source of truth: the code, contracts, Work Orders, and git win if they disagree. `jes state show --history` lists it. `--wo <id>` filters by Work Order id.
 
 `integrations/cursor/runtime/state_tool.py` is the jes-internal scenario runner. It still has `infer_initial_mode` and `looks_like_cycle_intent`. Those lists are not in the package. The script's `move` calls `jes.state.cmd_move`.
 
@@ -36,7 +36,7 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
    - create or restore state,
    - print the HUD only when status is `blocked` or `awaiting_approval`.
    `docs/02.6_ENGINEERING_STATE.md` and `docs/08_ENGINEERING_OPERATIONS.md` do not define HUD visibility. `integrations/cursor/RUNTIME.md` does: the state stays invisible unless it is blocked, awaiting approval, or the engineer asks. `jes state show` prints the HUD because that command is the engineer asking. `jes state new` follows the same rule as `interpret` (the code was changed to match `RUNTIME.md`, not the other way around).
-4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
+4. Persist to the current branch's `.jes/state/<branch>.json` only when Lifecycle requires persistence.
 5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
 6. `validate` (`cmd_validate`) and `jes check` call `check_path` → `validate_state` on the file as stored; they do not rewrite the disk file. Legacy `movement_trigger.note` alone is invalid until a writer saves `reason`. `show` (`cmd_show`) uses `read_state`, which exposes `note` as `reason` in printed JSON without rewriting the file.
 7. `move` (`cmd_move`) requires a trigger type from the schema (invariant 5) and refuses while `authority_gates` is non-empty. It then runs the same `validate_state` as `jes check` and refuses a move that breaks invariants 2, 3, 7, 8, or 9. **Invariant 3** is strict: no field records a minimum-cycle acceptance; Build with `open_questions` must be `blocked` (Engineer decision 2026-11-14, `validation/FIELD_NOTES.md` item 6). What the checker still does not decide is recorded in the same Field Note (2026-11-14).
