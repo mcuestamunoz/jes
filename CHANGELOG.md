@@ -19,6 +19,7 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 - Cursor runtime docs (`RUNTIME.md`, `policies/runtime_state_v0.md`, `policies/operation_selection_v0.md`, integration README and operating model) now describe the scripts that exist. Empty `commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/` are marked reserved.
 - Empty root files in `rules/`, `workflows/`, `prompts/`, and `templates/` point at the document that owns that topic. They do not add rules or workflows.
 - Version dates on `SYSTEM_DEFINITION.md`, `docs/03_WORKFLOW.md`, `docs/04_ROLES.md`, and `docs/05_RULES.md` follow their November text (PR #7). The version number stays 2026.2.
+- Root `README.md` now tells a new project how to read JES, pin `v1.3` until the `v1.4.0` tag exists, keep `.jes/state/engineering_state.json`, and close a cycle. It states the limits: no shipped `AGENTS.md`, no blank state template, no CI workflow file, and the Agent SDK runtime is not in this repository.
 
 ### Notes
 

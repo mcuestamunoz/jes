@@ -74,7 +74,7 @@ User Message
   -> Interpretation (`interpret`, keyword heuristic `infer_initial_mode`)
   -> Engineering State
   -> Persist / Restore
-  -> `validate` (the file on disk against `engineering_state.schema.json`)
+  -> `validate` (the file on disk against `src/jes/engineering_state.schema.json`)
   -> Lifecycle `move` (typed `movement_trigger`; refuses while `authority_gates` is non-empty)
   -> HUD (`hud`, `show`)
 ```

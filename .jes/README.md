@@ -2,7 +2,7 @@
 
 This directory holds project-owned JES runtime artifacts.
 
-- `state/engineering_state.json` — persistent Engineering State snapshot when Lifecycle requires persistence
+- `state/engineering_state.json` — persistent Engineering State snapshot when Lifecycle requires persistence. Optional check: `jes check` in the repository README. No rule requires it.
 
 Consuming projects (e.g. Jarvis) may also own:
 

@@ -31,7 +31,27 @@ JES defines how engineering is performed.
 
 ## How to use JES
 
-Projects that adopt JES declare the version they use:
+JES is the methodology. A project keeps its own code and links here. It does not copy these documents into its tree.
+
+### What to read, in this order
+
+Each document owns its facts. This list does not restate them.
+
+1. [`SYSTEM_DEFINITION.md`](SYSTEM_DEFINITION.md) — what JES is, and what it refuses to do.
+2. [`docs/01_PRINCIPLES.md`](docs/01_PRINCIPLES.md) — the nine principles.
+3. [`docs/02_ARCHITECTURE.md`](docs/02_ARCHITECTURE.md) — how the layers fit.
+4. [`docs/04_ROLES.md`](docs/04_ROLES.md) — who decides.
+5. [`docs/02.5_ENGINEERING_COGNITION.md`](docs/02.5_ENGINEERING_COGNITION.md) — what a mode means.
+6. [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md) — the live cycle record.
+7. [`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md) — when that record is created, saved, and ended.
+8. [`docs/03_WORKFLOW.md`](docs/03_WORKFLOW.md) — how a cycle is closed.
+9. [`docs/05_RULES.md`](docs/05_RULES.md) and [`rules/documentation_rules.md`](rules/documentation_rules.md) — the constraints, including when documentation matches the code.
+10. [`docs/08_ENGINEERING_OPERATIONS.md`](docs/08_ENGINEERING_OPERATIONS.md) and [`docs/09_OPERATION_SELECTION.md`](docs/09_OPERATION_SELECTION.md) — the operation set, and how the next one is chosen.
+11. [`integrations/README.md`](integrations/README.md), then the integration you use: [`integrations/cursor/README.md`](integrations/cursor/README.md) or [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md).
+
+### Adopt JES in a repository
+
+**Pin a version.** Record this block in the project file that already holds methodology notes. JES does not name that file.
 
 ```yaml
 engineering:
@@ -40,27 +60,44 @@ engineering:
     version: "1.3"
 ```
 
-The methodology remains independent of any specific project.  
-Projects consume JES. They do not contain it.
+`"1.3"` is the latest git tag of this methodology (`v1.3`). The number `1.4.0` in [`pyproject.toml`](pyproject.toml) is the unreleased package that adds `jes check`. That tag does not exist yet. Do not pin `1.4.0` until `v1.4.0` is on the remote. `v2.0` stays reserved for a second integration.
 
-### Optional state check
+**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), write `.jes/state/engineering_state.json`. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; the reference tools read that JSON path. This repository does not ship a blank starter beside the schema [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json). The snapshot already in `.jes/state/` is the residue of a Cursor validation run, not a template.
 
-`jes check` is an optional command. No rule in `docs/05_RULES.md` requires it (`R-INT-1`, principle P6: the methodology is not owned by this tool). It exists because a real session wrote an Engineering State file the contract does not allow (`validation/FIELD_NOTES.md`, 2026-10-28). It is not itself a rule: `R-GRW-2` says a pattern becomes a rule only after it proves value in more than one context. A project may run it in CI, or write its own script, as `rules/documentation_rules.md` already says.
+**Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, `.jes/state/engineering_state.json`, and the Work Order template if you use one. Do not paste Core text into that file.
 
-From a checkout of this repository:
+**Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
 
-```bash
-pip install -e .
-jes check
-```
-
-A consumer pins a tag. The tag proposed for this checker is `v1.4.0` (not created yet; `v2.0` stays reserved for a second integration):
+**Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file. After the `v1.4.0` tag exists:
 
 ```bash
 pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
+jes check
 ```
 
-The default file is `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 means valid, 1 means invalid and lists the errors, 2 means the file is missing or the command was misused. The same function is `jes.check.validate_state`, which the Cursor state tool calls. There is one schema: `src/jes/engineering_state.schema.json`.
+Until that tag exists, install a checkout that contains the package (`pip install -e .` from this repository, or `pip install "git+https://github.com/mcuestamunoz/jes@<commit>"`). The `v1.3` tag does not include the command. Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is invalid and prints the errors, 2 is a missing file or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
+
+### Start a cycle, and close it
+
+The Engineer states a Cycle Intent. What counts as one, and when state is created or restored, is [`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md). The Engineer does not have to name an operation.
+
+The phases, including Documentation and Completion, and the shorter minimum cycle, are [`docs/03_WORKFLOW.md`](docs/03_WORKFLOW.md):
+
+```text
+Intent -> Analysis -> Design -> Plan -> Implementation -> Validation -> Documentation -> Completion
+```
+
+Completion is the Engineer's ([`docs/04_ROLES.md`](docs/04_ROLES.md)). Do not mark a Work Order done until its Closure checklist holds. The checklist is in the Work Order template. The rule it applies is [`rules/documentation_rules.md`](rules/documentation_rules.md) (`R-ENG-1` in [`docs/05_RULES.md`](docs/05_RULES.md)).
+
+### Language of intents
+
+The reference interpreter is `infer_initial_mode` in [`integrations/cursor/runtime/state_tool.py`](integrations/cursor/runtime/state_tool.py). It searches for English fragments. The fragment `plan` also matches inside `explanation`. Write Cycle Intents in English, or pass `--mode` so the mode is explicit:
+
+```bash
+python3 integrations/cursor/runtime/state_tool.py interpret --message "…" --mode Explore
+```
+
+`jes check` does not interpret text. The limit is recorded in [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md) and in [`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md) (2026-11-14).
 
 ---
 
@@ -85,4 +122,4 @@ See `CHANGELOG.md` for release notes.
 
 ---
 
-*JARVIS Engineering System — August 2026*
+*JARVIS Engineering System — November 2026*
