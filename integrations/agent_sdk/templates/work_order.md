@@ -59,4 +59,13 @@ notes: ""
 3. Else rewrite live Core fields from this WO and proceed via Operation Selection.
 4. If the WO mutates git: confirm `git_branch` matches `jes-bot/<id>-<slug>` and `allowed` / `forbidden` include the HARD RULE (`../rules/git_promotion_v0.md`).
 5. On done (bot side): artifacts + PR URL; Core state awaiting Engineer ★ merge — **do not merge**.
-6. After Engineer merge: runtime host may `git pull origin main`; then mark WO `done` / cycle `closed` per Lifecycle.
+6. After Engineer merge, and only if the closure checklist below holds: runtime host may `git pull origin main`; then mark WO `done` / cycle `closed` per Lifecycle.
+
+## Closure checklist
+
+Do not mark this WO `done` until all of the following hold. The rule text lives once in [`rules/documentation_rules.md`](../../../rules/documentation_rules.md).
+
+1. The project file that owns this WO's progress matches `done` or still open. Other files link to it.
+2. Every path and symbol this WO cites still exists. Citations use a symbol, not a line number.
+3. Any count this change invalidated is updated, or points at the file that computes it.
+4. Docstrings and comments in the touched code match the behavior the change left.

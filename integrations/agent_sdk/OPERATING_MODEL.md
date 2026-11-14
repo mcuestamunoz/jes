@@ -87,6 +87,7 @@ On WO / cycle close:
 1. Write required artifacts.
 2. Set `execution_status` to `closed` or return to `idle` per Lifecycle.
 3. Do not leave product labels inside Core enums.
+4. Mark the WO `done` only after the closure checklist in [`templates/work_order.md`](templates/work_order.md) holds and the Engineer has merged. That checklist applies [`rules/documentation_rules.md`](../../rules/documentation_rules.md). Do not restate it here.
 
 ## 4) Operation Selection and execution
 
@@ -101,7 +102,14 @@ Until this integration declares its own `available_operations` catalog, Selectio
 | Research / Explain / Analyze | Orchestrator + repo read |
 | Plan | Orchestrator → `.jes/artifacts/execution_plan.md` |
 | Implement | Cursor Cloud Agent (or equivalent) on the project repo → **`jes-bot/<WO-id>-<slug>`** + PR to `main` |
-| Review / Validate | Orchestrator or IDE review pass against plan + IC |
+| Review / Validate | Orchestrator or IDE review pass against the plan and the Work Order closure checklist |
+
+### Documentation duty
+
+The Implement pass updates in-scope docs, docstrings, and comments before opening the PR.  
+The Review pass checks the closure checklist in [`templates/work_order.md`](templates/work_order.md) against the diff.  
+A tool name is not a role. Engineer ★ merge is what makes the update repository truth.  
+See [R5](../../docs/03_WORKFLOW.md) and [`rules/documentation_rules.md`](../../rules/documentation_rules.md).
 
 ### HARD RULE — Implement / git mutation
 

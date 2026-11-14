@@ -73,7 +73,7 @@ Engineer confirms cycle closure and readiness for next cycle.
 - **R2**: Backtracking is valid and expected when needed.
 - **R3**: Engineer is required for cycle completion.
 - **R4**: Unapproved artifacts are not system truth.
-- **R5**: Undocumented changes are incomplete.
+- **R5**: A change that fails [R-ENG-1](05_RULES.md) is incomplete.
 
 ---
 

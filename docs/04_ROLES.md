@@ -63,10 +63,15 @@ Limits:
 
 ```text
 Engineer -> assigns scoped work + context -> Engineering Agent
-Engineering Agent -> produces artifacts -> Engineer
-Engineer -> validates/approves -> Knowledge Manager
-Knowledge Manager -> updates repository truth
+Engineering Agent -> change, including in-scope docs and comments -> Engineer
+Engineer -> ★ merge -> repository truth
 ```
+
+The Engineering Agent updates in-scope docs, docstrings, and comments inside the change under review.  
+A separate Review pass checks that those docs do not contradict the code.  
+Engineer ★ merge is what makes them repository truth.  
+Knowledge Manager is the accountability for that accuracy. The update is part of the change under review, not a later commit on the truth tip.  
+Review is an operation, not a role. A tool is not a role.
 
 ---
 
