@@ -56,6 +56,11 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def utc_now_close_label() -> str:
+    """UTC timestamp for close history and archive filenames (microsecond resolution)."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def resolve_state_path(
     state: str | None = None,
     root: str | None = None,
@@ -451,22 +456,80 @@ def rename_history_record(
     }
 
 
-def archive_branch_state(state_file: Path, root: Path) -> tuple[Path, Path | None]:
-    """Move live state and history into ``.jes/state/archive/`` atomically."""
+class ArchiveStateError(Exception):
+    """Archive move failed. Callers exit 2 and may roll back earlier steps."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def archive_timestamp_suffix(closed_at: str) -> str:
+    """Compact UTC label for unique archive filenames (from ``utc_now()``)."""
+    return closed_at.replace("-", "").replace(":", "").replace("T", "").rstrip("Z")
+
+
+def archive_dest_paths(state_file: Path, root: Path, closed_at: str) -> tuple[Path, Path | None]:
+    """Planned archive paths for a close at ``closed_at``."""
     destination_dir = archive_dir(root)
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    dest_state = destination_dir / state_file.name
-    if dest_state.exists():
-        raise SystemExit(f"archive already contains {dest_state.name}")
+    stem = f"{state_file.stem}.{archive_timestamp_suffix(closed_at)}"
+    dest_state = destination_dir / f"{stem}.json"
     history_file = history_path_for_state(state_file)
-    dest_history: Path | None = None
-    os.replace(state_file, dest_state)
-    if history_file.is_file():
-        dest_history = destination_dir / history_file.name
-        if dest_history.exists():
-            raise SystemExit(f"archive already contains {dest_history.name}")
-        os.replace(history_file, dest_history)
+    dest_history = destination_dir / f"{stem}.history.jsonl" if history_file.is_file() else None
     return dest_state, dest_history
+
+
+def truncate_history_lines(path: Path, keep_lines: int) -> None:
+    """Truncate append-only history to the first ``keep_lines`` lines."""
+    if keep_lines <= 0:
+        if path.is_file():
+            path.unlink()
+        return
+    if not path.is_file():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if len(lines) <= keep_lines:
+        return
+    path.write_text("\n".join(lines[:keep_lines]) + "\n", encoding="utf-8")
+
+
+def archive_branch_state(
+    state_file: Path,
+    root: Path,
+    closed_at: str,
+    dest_state: Path | None = None,
+    dest_history: Path | None = None,
+) -> tuple[Path, Path | None]:
+    """Move live state and history into ``.jes/state/archive/`` with unique names."""
+    if dest_state is None or dest_history is None:
+        planned_state, planned_hist = archive_dest_paths(state_file, root, closed_at)
+        dest_state = dest_state or planned_state
+        dest_history = dest_history if dest_history is not None else planned_hist
+    destination_dir = dest_state.parent
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    if dest_state.exists():
+        raise ArchiveStateError(f"archive destination already exists: {dest_state.name}")
+    history_file = history_path_for_state(state_file)
+    if history_file.is_file():
+        if dest_history is None:
+            raise ArchiveStateError("archive history destination missing")
+        if dest_history.exists():
+            raise ArchiveStateError(f"archive destination already exists: {dest_history.name}")
+    try:
+        os.replace(state_file, dest_state)
+    except OSError as exc:
+        raise ArchiveStateError(f"could not archive state: {exc}") from exc
+    if history_file.is_file() and dest_history is not None:
+        try:
+            os.replace(history_file, dest_history)
+        except OSError as exc:
+            try:
+                os.replace(dest_state, state_file)
+            except OSError:
+                pass
+            raise ArchiveStateError(f"could not archive history: {exc}") from exc
+        return dest_state, dest_history
+    return dest_state, None
 
 
 def append_history(canonical_state: Path, record: dict, root: str | Path | None = None) -> None:
@@ -673,51 +736,88 @@ def cmd_close(
         print(f"- target branch state not found: {target_path}")
         return 2
     try:
-        state = read_state(path)
+        live_state = read_state(path)
     except StateFileError as exc:
         return exit_on_bad_file(exc)
-    if state.get("status") == "empty" or "schema_version" not in state:
+    if live_state.get("status") == "empty" or "schema_version" not in live_state:
         print("NO_LIVE_STATE")
         return 2
-    state["execution_status"] = "closed"
-    state["active_operation"] = None
-    mode = state.get("current_mode")
-    status = state.get("execution_status")
-    current_chk = state.get("coherence_checklist")
-    state["coherence_checklist"] = checklist_for(mode, status, current_chk)
-    errors = validate_state(state)
+
+    closed_snapshot = normalize_movement_trigger(dict(live_state))
+    closed_snapshot["execution_status"] = "closed"
+    closed_snapshot["active_operation"] = None
+    mode = closed_snapshot.get("current_mode")
+    status = closed_snapshot.get("execution_status")
+    current_chk = closed_snapshot.get("coherence_checklist")
+    closed_snapshot["coherence_checklist"] = checklist_for(mode, status, current_chk)
+    errors = validate_state(closed_snapshot)
     if errors:
         print("REFUSED")
         for item in errors:
             print(f"- {item}")
         return 2
-    closed_at = utc_now()
-    intent = state.get("cycle_intent")
-    write_state(state, path)
-    append_history(
-        path,
-        close_history_record(
+
+    closed_at = utc_now_close_label()
+    dest_state, dest_history = archive_dest_paths(path, project, closed_at)
+    if dest_state.exists():
+        print("ERROR")
+        print(f"- archive destination already exists: {dest_state.name}")
+        return 2
+    if dest_history is not None and dest_history.exists():
+        print("ERROR")
+        print(f"- archive destination already exists: {dest_history.name}")
+        return 2
+
+    intent = closed_snapshot.get("cycle_intent")
+    source_history = history_path_for_state(path)
+    target_history = history_path_for_state(target_path)
+    source_hist_lines = (
+        len(source_history.read_text(encoding="utf-8").splitlines()) if source_history.is_file() else 0
+    )
+    target_hist_lines = (
+        len(target_history.read_text(encoding="utf-8").splitlines()) if target_history.is_file() else 0
+    )
+
+    try:
+        write_state(closed_snapshot, path)
+        append_history(
+            path,
+            close_history_record(
+                project,
+                current_branch,
+                intent if isinstance(intent, str) else None,
+                text,
+                into,
+                closed_at,
+            ),
+            root=root,
+        )
+        append_history(
+            target_path,
+            branch_closed_notify_record(
+                project,
+                current_branch,
+                intent if isinstance(intent, str) else None,
+                text,
+                into,
+            ),
+            root=root,
+        )
+        archived_state, archived_hist = archive_branch_state(
+            path,
             project,
-            current_branch,
-            intent if isinstance(intent, str) else None,
-            text,
-            into,
             closed_at,
-        ),
-        root=root,
-    )
-    append_history(
-        target_path,
-        branch_closed_notify_record(
-            project,
-            current_branch,
-            intent if isinstance(intent, str) else None,
-            text,
-            into,
-        ),
-        root=root,
-    )
-    archived_state, archived_hist = archive_branch_state(path, project)
+            dest_state=dest_state,
+            dest_history=dest_history,
+        )
+    except ArchiveStateError as exc:
+        write_state(live_state, path)
+        truncate_history_lines(source_history, source_hist_lines)
+        truncate_history_lines(target_history, target_hist_lines)
+        print("ERROR")
+        print(f"- {exc.message}")
+        return 2
+
     print("CLOSED")
     print(f"branch: {current_branch}")
     print(f"into: {into}")
@@ -750,6 +850,10 @@ def cmd_rename(
         return 2
     old_history = history_path_for_state(old_path)
     new_history = history_path_for_state(new_path)
+    if new_history.is_file():
+        print("ERROR")
+        print("- target history already exists")
+        return 2
     new_path.parent.mkdir(parents=True, exist_ok=True)
     os.replace(old_path, new_path)
     if old_history.is_file():

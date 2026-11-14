@@ -9,13 +9,19 @@ import re
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
 from jes.branch import archive_dir, branch_encode
 from jes.check import check_path
 from jes.cli import main
-from jes.state import history_path_for_state, is_archived_state_path, resolve_state_path
+from jes.state import (
+    ArchiveStateError,
+    history_path_for_state,
+    is_archived_state_path,
+    resolve_state_path,
+)
 
 
 def _git(args: list[str], cwd: Path) -> None:
@@ -102,13 +108,13 @@ class V160Tests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("CLOSED", buf.getvalue())
         self.assertFalse(feature_path.is_file())
-        archived = archive_dir(self.root) / f"{branch_encode('feature/work')}.json"
-        self.assertTrue(archived.is_file())
-        self.assertTrue(is_archived_state_path(archived))
+        archived = list(archive_dir(self.root).glob(f"{branch_encode('feature/work')}.*.json"))
+        self.assertEqual(len(archived), 1)
+        self.assertTrue(is_archived_state_path(archived[0]))
 
         buf = io.StringIO()
         with redirect_stdout(buf):
-            rc = main(["state", "show", "--state", str(archived)])
+            rc = main(["state", "show", "--state", str(archived[0])])
         self.assertEqual(rc, 2)
         self.assertIn("archived state is not live", buf.getvalue())
 
@@ -164,6 +170,112 @@ class V160Tests(unittest.TestCase):
             rc = main(["state", "rename", "feature/new", "feature/other"])
         self.assertEqual(rc, 2)
         self.assertIn("target state already exists", buf.getvalue())
+
+    def test_close_twice_on_reused_branch_name(self) -> None:
+        _git(["checkout", "-b", "feat"], self.root)
+        feat_path = resolve_state_path(root=str(self.root))
+        main_path = resolve_state_path(root=str(self.root), branch="main")
+        main_hist = history_path_for_state(main_path)
+        notify_before = sum(
+            1
+            for line in main_hist.read_text(encoding="utf-8").splitlines()
+            if '"event": "branch_closed"' in line or '"event":"branch_closed"' in line
+        )
+
+        for label in ("cycle one", "cycle two"):
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    main(["state", "new", "--mode", "Plan", "--intent", label, "--scope", "s"]),
+                    0,
+                )
+            data = json.loads(feat_path.read_text(encoding="utf-8"))
+            data["execution_status"] = "active"
+            data["current_mode"] = "Validate"
+            data["coherence_checklist"] = ["code", "tests", "docs", "contracts", "workflow"]
+            feat_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["state", "close", "--reason", f"done {label}"]), 0)
+            self.assertFalse(feat_path.is_file())
+
+        archived = list(archive_dir(self.root).glob(f"{branch_encode('feat')}.*.json"))
+        self.assertEqual(len(archived), 2)
+        notify_after = sum(
+            1
+            for line in main_hist.read_text(encoding="utf-8").splitlines()
+            if "branch_closed" in line
+        )
+        self.assertEqual(notify_after, notify_before + 2)
+
+    def test_close_refusal_leaves_no_partial_writes(self) -> None:
+        _git(["checkout", "-b", "feat/blocked"], self.root)
+        path = resolve_state_path(root=str(self.root))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["state", "new", "--mode", "Build", "--intent", "x", "--scope", "s"]), 0)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["authority_gates"] = ["Engineer merge"]
+        data["execution_status"] = "awaiting_approval"
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        main_path = resolve_state_path(root=str(self.root), branch="main")
+        main_hist = history_path_for_state(main_path)
+        main_lines_before = len(main_hist.read_text(encoding="utf-8").splitlines())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["state", "close", "--reason", "should refuse"])
+        self.assertEqual(rc, 2)
+        self.assertIn("REFUSED", buf.getvalue())
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        self.assertNotEqual(saved.get("execution_status"), "closed")
+        self.assertEqual(
+            len(main_hist.read_text(encoding="utf-8").splitlines()),
+            main_lines_before,
+        )
+
+        _git(["checkout", "-b", "feat/rollback"], self.root)
+        rollback_path = resolve_state_path(root=str(self.root))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["state", "new", "--mode", "Plan", "--intent", "ok", "--scope", "s"]), 0)
+        data = json.loads(rollback_path.read_text(encoding="utf-8"))
+        data["execution_status"] = "active"
+        data["current_mode"] = "Validate"
+        data["coherence_checklist"] = ["code", "tests", "docs", "contracts", "workflow"]
+        rollback_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        main_lines_before = len(main_hist.read_text(encoding="utf-8").splitlines())
+        before_status = json.loads(rollback_path.read_text(encoding="utf-8"))["execution_status"]
+
+        with unittest.mock.patch(
+            "jes.state.archive_branch_state",
+            side_effect=ArchiveStateError("simulated"),
+        ):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(["state", "close", "--reason", "archive fails"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(rollback_path.read_text(encoding="utf-8"))["execution_status"], before_status)
+        self.assertEqual(
+            len(main_hist.read_text(encoding="utf-8").splitlines()),
+            main_lines_before,
+        )
+
+    def test_rename_refuses_existing_target_history(self) -> None:
+        old_path = resolve_state_path(root=str(self.root), branch="feature/old-h")
+        new_path = resolve_state_path(root=str(self.root), branch="feature/new-h")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                main(["state", "new", "--mode", "Explore", "--branch", "feature/old-h", "--intent", "x"]),
+                0,
+            )
+        hist = history_path_for_state(new_path)
+        hist.parent.mkdir(parents=True, exist_ok=True)
+        hist.write_text('{"event":"placeholder"}\n', encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["state", "rename", "feature/old-h", "feature/new-h"])
+        self.assertEqual(rc, 2)
+        self.assertIn("target history already exists", buf.getvalue())
+        self.assertTrue(old_path.is_file())
+        self.assertFalse(new_path.is_file())
 
     def test_orphan_warning_does_not_fail_check(self) -> None:
         orphan = resolve_state_path(root=str(self.root), branch="deleted/branch")

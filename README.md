@@ -172,9 +172,9 @@ Exit code is **2** (refusal, not an invalid schema).
 
 **Clearing gates with the CLI:** `jes gate list` prints pending gates. `jes gate clear <gate> --reason "..."` removes exactly one gate, appends auditable history, and refuses unknown gates or clears that would break invariants (exit **2**). The Engineer may still edit `.jes/state/<branch>.json` when workflow requires it. `jes check` rejects `execution_status: closed` while gates remain (invariant 9).
 
-**Closing a branch cycle:** `jes state close --reason "..." [--into main]` marks the branch cycle `closed`, appends history on the branch and on the target branch (default `main`), and atomically moves live files to `.jes/state/archive/`. Refuses on `main`, when the target state file is missing, or when closure would break invariants. Archived files are not read as live.
+**Closing a branch cycle:** `jes state close --reason "..." [--into main]` marks the branch cycle `closed`, appends history on the branch and on the target branch (default `main`), and atomically moves live files to `.jes/state/archive/` as `<branch>.<UTC-compact>.json` and matching `.history.jsonl` (so the same git branch name can close again). Closure validates and checks archive paths before any write, and rolls back if archiving fails. Refuses on `main`, when the target state file is missing, or when closure would break invariants. Archived files are not read as live.
 
-**Renaming git branches:** `jes state rename <old> <new>` moves the matching state and history files atomically when the git branch is renamed.
+**Renaming git branches:** `jes state rename <old> <new>` moves the matching state and history files atomically when the git branch is renamed. Refuses when the target state or history file already exists.
 
 **Orphan state:** when git is available, `jes check` prints `WARNING: orphan state file ...` for a live `.jes/state/<branch>.json` whose branch no longer exists locally or on `origin` (exit **0** unless other problems).
 
