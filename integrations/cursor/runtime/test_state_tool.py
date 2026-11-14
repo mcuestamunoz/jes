@@ -1,8 +1,8 @@
 """movement_trigger stores reason, as in docs/02.6_ENGINEERING_STATE.md.
 
-note is only a read alias. The only validator is state_tool.validate_state,
-which applies integrations/cursor/runtime/engineering_state.schema.json to the
-document it is given. cmd_validate checks the file on disk and does not rewrite it.
+note is only a read alias. state_tool.validate_state is jes.check.validate_state.
+The schema file is src/jes/engineering_state.schema.json. cmd_validate checks
+the file on disk and does not rewrite it.
 """
 
 from __future__ import annotations
@@ -163,6 +163,25 @@ class MovementTriggerTests(unittest.TestCase):
             )
             self.assertEqual(schema_errors(saved), [], name)
 
+    def test_invariant_3_move_refuses_build_while_questions_remain(self) -> None:
+        document = base_state()
+        document["open_questions"] = ["which API"]
+        state_tool.STATE_PATH.write_text(json.dumps(document), encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = state_tool.cmd_move(
+                argparse.Namespace(
+                    mode="Build",
+                    trigger="objective",
+                    reason="try Build",
+                    intent=None,
+                )
+            )
+        self.assertEqual(rc, 2)
+        self.assertIn("invariant 3:", buf.getvalue())
+        saved = json.loads(state_tool.STATE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(saved["current_mode"], "Plan")
+
 
 class SchemaValidatorTests(unittest.TestCase):
     def test_validate_accepts_a_schema_document(self) -> None:
@@ -189,12 +208,18 @@ class SchemaValidatorTests(unittest.TestCase):
         state["closed_this_turn"] = True
         errors = state_tool.validate_state(state)
         self.assertNotEqual(errors, [])
-        self.assertEqual(errors, schema_errors(state))
+        self.assertEqual(errors, [f"schema: {item}" for item in schema_errors(state)])
 
     def test_validate_rejects_a_bad_timestamp(self) -> None:
         state = base_state()
         state["updated_at"] = "not-a-date"
         self.assertNotEqual(state_tool.validate_state(state), [])
+
+    def test_validate_state_is_the_package_function(self) -> None:
+        import jes.check as check
+
+        self.assertIs(state_tool.validate_state, check.validate_state)
+        self.assertEqual(state_tool.SCHEMA_PATH.resolve(), check.SCHEMA_PATH.resolve())
 
     def test_code_enums_match_the_schema(self) -> None:
         mode_enum = {item for item in SCHEMA["properties"]["current_mode"]["enum"] if item}

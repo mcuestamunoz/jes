@@ -79,15 +79,17 @@ User Message
   -> HUD (`hud`, `show`)
 ```
 
-`validate_state` is the only state check. `cmd_validate` does not rewrite the file and does not turn legacy `movement_trigger.note` into `reason`. A file that still has `note` is invalid. Writers (`save_state`, `persist`, `move`) copy `note` into `reason` and store only `reason`.
+`validate_state` is `jes.check.validate_state`, the only state check. The schema is `src/jes/engineering_state.schema.json` (package data, one copy). `cmd_validate` and `jes check` both call `check_path`. `cmd_validate` does not rewrite the file and does not turn legacy `movement_trigger.note` into `reason`. A file that still has `note` is invalid. Writers (`save_state`, `persist`, `move`) copy `note` into `reason` and store only `reason`.
+
+`jes check` is optional. No rule requires it. Its default path is `.jes/state/engineering_state.json` in the current directory, not a path derived from this repository. `state_tool.py` still defaults to this repo's state file because it is the in-repo materialization. Exit codes for both commands: 0 valid, 1 invalid (the error list), 2 missing file or bad invocation.
 
 Commands: `interpret`, `show`, `persist`, `clear`, `validate`, `hud`, `move`.
 
 Artifacts:
 
 - `runtime/state_tool.py`
-- `runtime/engineering_state.schema.json`
-- `runtime/requirements.txt` (`jsonschema[format]`, so `updated_at` is checked as a date-time)
+- `src/jes/engineering_state.schema.json` (the only schema; `runtime/requirements.txt` installs the package)
+- `src/jes/check.py` (`validate_state`, `check_path`)
 - `policies/runtime_state_v0.md`
 - `../../validation/scenario_001.md` … `scenario_003.md`
 - project snapshot: `../../.jes/state/engineering_state.json`
@@ -239,7 +241,7 @@ Rule:
 
 ## Initial mode inference
 
-`state_tool.py` `infer_initial_mode` looks only at keywords in the Cycle Intent text. It does not read the repository and it does not read approved decisions. `Explore` is the fallback when no keyword matches. `create_state` adds the open question `scope not yet bounded` when scope is omitted. It does not set `blocked` or `awaiting_approval` on its own.
+`state_tool.py` `infer_initial_mode` looks only for English text fragments in the Cycle Intent. It does not read the repository and it does not read approved decisions. `Explore` is the fallback when no fragment matches. `interpret --mode` sets the mode explicitly and skips that guess. The fragments are substrings, so `"explanation"` contains `"plan"` and is classified as Plan. `create_state` adds the open question `scope not yet bounded` when scope is omitted. It does not set `blocked` or `awaiting_approval` on its own.
 
 The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still asks Interpretation to use repository context and approved decisions, and to stop when the mode is unsafe. The script does not do that. The gap is recorded in `../../validation/FIELD_NOTES.md` (2026-11-14).
 
@@ -255,9 +257,9 @@ The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still
 - sets `coherence_checklist` on Build and Validate, and clears it on other modes,
 - moves `interpreting` to `active`.
 
-It does not check open questions, coherence between `current_mode` and `active_operation`, or closure artifacts. It does not ask for confirmation. It will move to any mode in the schema.
+Before it writes, it runs `validate_state`. A move that would break invariants 2, 3, 7, 8, or 9 is refused and the file is left unchanged. It does not ask for confirmation.
 
-`../../docs/02.6_ENGINEERING_STATE.md` still requires those checks (`update_mode`, invariants 2, 3, 7, and 9). The script does not enforce them. Same field note as above.
+The minimum-cycle exception in invariant 3 has no field, so a Build move is refused while `open_questions` is non-empty. Invariant 9's "satisfied artifacts" half is not checked. Details are in `src/jes/check.py` and `../../validation/FIELD_NOTES.md` (2026-11-14).
 
 ---
 

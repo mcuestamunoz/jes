@@ -4,7 +4,7 @@ Minimal Runtime materialization for JES inside Cursor.
 
 ## Contents
 
-- `state_tool.py` — create / restore / persist / validate / HUD / move. `validate_state` applies `engineering_state.schema.json` and is the only state check.
+- `state_tool.py` — create / restore / persist / validate / HUD / move. `validate_state` is `jes.check.validate_state`.
 - `operation_selection.py` — Operation Selection v0
 - `research.py` — Research v0 (Understanding)
 - `review.py` — Review v0 (Evidence)
@@ -13,7 +13,7 @@ Minimal Runtime materialization for JES inside Cursor.
 - `plan.py` — Plan v0 (Execution Plan)
 - `implement.py` — Implement v0 (Change; first mutation)
 - `available_operations.json` — Cursor-declared Available Operations
-- `engineering_state.schema.json` — JSON schema for Engineering State snapshots
+- `src/jes/engineering_state.schema.json` — the only JSON schema for Engineering State snapshots
 
 ## Scope
 
@@ -86,7 +86,7 @@ Mutates **only** what the Execution Plan authorizes within scope. Never Core con
 pip install -r integrations/cursor/runtime/requirements.txt
 ```
 
-`jsonschema[format]` is required. Without the format extra, `updated_at` is not checked as a date-time.
+That installs the `jes` package from the repository root (`pyproject.toml`). `jsonschema[format]` comes from there, so `updated_at` is checked as a date-time. `jes check` is the optional command; this file's scripts are the in-repo Cursor materialization.
 
 ## Validation
 

@@ -6,7 +6,7 @@ It covers `integrations/cursor/runtime/state_tool.py` only:
 
 - Interpretation (`interpret`, `infer_initial_mode`)
 - Engineering State create / restore / persist / clear
-- `validate` against `integrations/cursor/runtime/engineering_state.schema.json`
+- `validate` against `src/jes/engineering_state.schema.json` via `jes.check.validate_state`
 - Engineering HUD
 - Lifecycle `move`
 
@@ -33,7 +33,7 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
 4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
 5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
 6. `validate` (`cmd_validate`) checks the file on disk with `validate_state`. It does not rewrite the file. Legacy `movement_trigger.note` is invalid until a writer saves `reason`.
-7. `move` (`cmd_move`) requires a trigger type from the schema and refuses while `authority_gates` is non-empty. It does not enforce the rest of `update_mode` in `docs/02.6_ENGINEERING_STATE.md` (open questions, mode/operation coherence, closure). That gap is recorded in `validation/FIELD_NOTES.md` (2026-11-14).
+7. `move` (`cmd_move`) requires a trigger type from the schema (invariant 5) and refuses while `authority_gates` is non-empty. It then runs the same `validate_state` as `jes check` and refuses a move that breaks invariants 2, 3, 7, 8, or 9. What those checks do not decide is recorded in `validation/FIELD_NOTES.md` (2026-11-14).
 
 ---
 
@@ -87,4 +87,4 @@ Install the checker dependency first: `pip install -r integrations/cursor/runtim
 - [ ] Persist/restore works through `.jes/state/engineering_state.json`
 - [ ] HUD hidden by default; visible on block/gate/request
 - [ ] `state_tool.py` leaves `active_operation` null
-- [ ] `validate` prints `VALID` only when the file matches `engineering_state.schema.json`
+- [ ] `validate` prints `VALID` only when `jes.check.validate_state` accepts the file

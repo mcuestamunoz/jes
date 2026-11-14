@@ -9,21 +9,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
 AVAILABLE_PATH = Path(__file__).resolve().parent / "available_operations.json"
 
-# Mode compatibility (necessary, not sufficient).
-MODE_COMPAT = {
-    "Research": {"Explore", "Model"},
-    "Review": {"Validate"},
-    "Explain": {"Explore"},
-    "Analyze": {"Model"},
-    "Plan": {"Plan"},
-    "Implement": {"Build"},
-}
+_SRC = ROOT / "src"
+if (_SRC / "jes" / "check.py").is_file():
+    _src_text = str(_SRC)
+    if _src_text not in sys.path:
+        sys.path.insert(0, _src_text)
+
+from jes.check import MODE_COMPAT  # noqa: E402
 
 PLAN_ARTIFACT = ROOT / ".jes" / "artifacts" / "execution_plan.md"
 

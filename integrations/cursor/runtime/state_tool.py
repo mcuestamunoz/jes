@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JES Cursor Runtime v0 — Engineering State create / load / save / HUD / move.
 
-`validate_state` is the only state check. It applies `engineering_state.schema.json`.
+`validate_state` is `jes.check.validate_state`. The schema lives in that package.
 Core contracts: docs/02.6, docs/02.7, integrations/cursor/RUNTIME.md
 """
 
@@ -13,11 +13,17 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-import jsonschema
+# Checkout layout: the package is src/jes. An installed package is used as-is.
+_SRC = Path(__file__).resolve().parents[3] / "src"
+if (_SRC / "jes" / "check.py").is_file():
+    _src_text = str(_SRC)
+    if _src_text not in sys.path:
+        sys.path.insert(0, _src_text)
+
+from jes.check import SCHEMA_PATH, check_path, validate_state  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
-SCHEMA_PATH = Path(__file__).resolve().parent / "engineering_state.schema.json"
 
 EMPTY_NOTE = {
     "schema_version": "1.0",
@@ -93,20 +99,6 @@ def is_live(state: dict) -> bool:
     return state.get("execution_status") not in {None, "idle", "closed", "cancelled"} and bool(
         state.get("cycle_intent")
     )
-
-
-def validate_state(state: dict) -> list[str]:
-    """Check `state` against `engineering_state.schema.json`.
-
-    Does not rewrite the document. Callers that accept legacy `movement_trigger.note`
-    must run `normalize_movement_trigger` before this if they are saving.
-    `cmd_validate` does not normalize: the file on disk must already match the schema.
-    """
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    validator = jsonschema.Draft202012Validator(
-        schema, format_checker=jsonschema.FormatChecker()
-    )
-    return sorted(err.message for err in validator.iter_errors(state))
 
 
 def looks_like_cycle_intent(text: str) -> bool:
@@ -295,27 +287,28 @@ def cmd_clear(args: argparse.Namespace) -> int:
     state["updated_at"] = utc_now()
     if args.status in {"closed", "cancelled", "idle"}:
         state["execution_status"] = args.status
+    # Invariant 8: a closed cycle keeps a checklist. Idle and cancelled do not.
+    if args.status == "closed":
+        state["coherence_checklist"] = [
+            "code",
+            "tests",
+            "docs",
+            "contracts",
+            "workflow",
+        ]
     save_state(state)
     print(f"CLEARED -> {state['execution_status']}")
     return 0
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    """Report whether the file matches the schema. Does not rewrite it."""
+    """Same check as ``jes check``. Does not rewrite the file.
+
+    Default path is this repo's state file. ``jes check`` defaults to the
+    current directory instead.
+    """
     path = Path(args.file) if args.file else STATE_PATH
-    if not path.exists():
-        print("INVALID")
-        print(f"- no state file: {path}")
-        return 1
-    state = json.loads(path.read_text(encoding="utf-8"))
-    errors = validate_state(state)
-    if errors:
-        print("INVALID")
-        for e in errors:
-            print(f"- {e}")
-        return 1
-    print("VALID")
-    return 0
+    return check_path(path)
 
 
 def cmd_hud(args: argparse.Namespace) -> int:
@@ -363,6 +356,13 @@ def cmd_move(args: argparse.Namespace) -> int:
         state["coherence_checklist"] = None
     if state.get("execution_status") == "interpreting":
         state["execution_status"] = "active"
+    # Invariants 2, 3, 7, 8, and 9, same function as ``jes check``.
+    errors = validate_state(state)
+    if errors:
+        print("REFUSED")
+        for item in errors:
+            print(f"- {item}")
+        return 2
     save_state(state)
     print("MOVED")
     print(f"current_mode: {state['current_mode']}")
