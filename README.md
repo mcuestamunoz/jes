@@ -79,7 +79,7 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
+Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json). Invariant 3 is strict: `open_questions` with `current_mode` Build requires `execution_status` `blocked`; there is no field for a minimum-cycle acceptance ([`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md), Engineer decision 2026-11-14).
 
 ### Start a cycle, and close it
 

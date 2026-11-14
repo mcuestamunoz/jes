@@ -39,7 +39,7 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
 4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
 5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
 6. `validate` (`cmd_validate`) checks the file on disk with `validate_state`. It does not rewrite the file. Legacy `movement_trigger.note` is invalid until a writer saves `reason`.
-7. `move` (`cmd_move`) requires a trigger type from the schema (invariant 5) and refuses while `authority_gates` is non-empty. It then runs the same `validate_state` as `jes check` and refuses a move that breaks invariants 2, 3, 7, 8, or 9. What those checks do not decide is recorded in `validation/FIELD_NOTES.md` (2026-11-14).
+7. `move` (`cmd_move`) requires a trigger type from the schema (invariant 5) and refuses while `authority_gates` is non-empty. It then runs the same `validate_state` as `jes check` and refuses a move that breaks invariants 2, 3, 7, 8, or 9. **Invariant 3** is strict: no field records a minimum-cycle acceptance; Build with `open_questions` must be `blocked` (Engineer decision 2026-11-14, `validation/FIELD_NOTES.md` item 6). What the checker still does not decide is recorded in the same Field Note (2026-11-14).
 
 ---
 

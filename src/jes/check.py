@@ -47,8 +47,9 @@ def invariant_errors(state: dict) -> list[str]:
     - Invariant 5 is a rule about the movement action. A stored null trigger
       is the initial state in docs/02.7. ``jes state move`` requires a typed trigger.
     - Invariant 6 (Governance is not a mode) is the schema mode enum.
-    - Invariant 3's exception, an Engineer accepting a minimum cycle, has no
-      field. This function only sees the blocking half.
+    - Invariant 3: Engineer decision 2026-11-14 (``validation/FIELD_NOTES.md``,
+      item 6). Strict blocking only — no field for a minimum-cycle acceptance.
+      Core 02.6 prose is unchanged; this checker enforces the blocking half.
     - Invariant 9 does not check that ``required_artifacts`` text is satisfied.
       It only rejects ``closed`` while ``authority_gates`` is non-empty.
     - Invariant 10's extra keys are rejected by the schema. Whether a string

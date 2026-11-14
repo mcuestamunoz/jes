@@ -5,6 +5,12 @@ Consumes the full Engineering State.
 Produces an Execution Plan artifact (verifiable tasks).
 Does not decide architecture, invent requirements, select future
 operations, or execute changes.
+
+Invariant 3 is strict in ``jes check`` / ``jes state move`` (Engineer decision
+2026-11-14, ``validation/FIELD_NOTES.md`` item 6). This reference script may
+still echo Core minimum-cycle prose in task text; the package does not accept
+Build with non-empty ``open_questions`` unless ``execution_status`` is
+``blocked``.
 """
 
 from __future__ import annotations

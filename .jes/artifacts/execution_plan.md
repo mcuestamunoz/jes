@@ -57,9 +57,9 @@ It does not reopen Design/Decide.
 - Done when: Every required_artifact marker is present or explicitly waived by Engineer.
 - In scope: True
 
-### T4 — Resolve or explicitly accept remaining open questions before Build.
+### T4 — Resolve remaining open questions before Build (or keep state blocked).
 
-- Done when: open_questions is empty, or Engineer accepts a minimum cycle.
+- Done when: `open_questions` is empty, or the Engineer clears them and the state is not advanced to Build until then (`jes state move` enforces invariant 3 strictly; see `validation/FIELD_NOTES.md`, 2026-11-14 item 6).
 - In scope: True
 
 ### T5 — Run technical validation against acceptance criteria after changes.

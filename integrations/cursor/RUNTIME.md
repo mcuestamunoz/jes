@@ -262,7 +262,7 @@ The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still
 
 Before it writes, it runs `validate_state`. A move that would break invariants 2, 3, 7, 8, or 9 is refused and the file is left unchanged. It does not ask for confirmation.
 
-The minimum-cycle exception in invariant 3 has no field, so a Build move is refused while `open_questions` is non-empty. Invariant 9's "satisfied artifacts" half is not checked. Details are in `src/jes/check.py` and `../../validation/FIELD_NOTES.md` (2026-11-14).
+Invariant 3 is **strict** in the package: a Build move is refused while `open_questions` is non-empty unless the snapshot is already `blocked`. Core prose still mentions a minimum-cycle exception; this repository records an Engineer decision (2026-11-14) not to add fields for blocking questions or accepted minimum cycle — see `../../validation/FIELD_NOTES.md` (item 6). Invariant 9's "satisfied artifacts" half is not checked. Mechanical checks live in `src/jes/check.py`.
 
 ---
 

@@ -2,7 +2,7 @@
 
 Jes-internal reference scripts for this repository. They are not installed into other projects.
 
-Portable state commands are `jes state` and `jes check` in `src/jes`. `state_tool.py` keeps an English keyword heuristic so `validation/scenario_*.md` can run. The operation scripts below (`research.py` through `implement.py`) stay here as reference implementations of those scenarios.
+Portable state commands are `jes state` and `jes check` in `src/jes`. `state_tool.py` keeps an English keyword heuristic so `validation/scenario_*.md` can run. The operation scripts below (`research.py` through `implement.py`) stay here as reference implementations of those scenarios. Invariant 3 is strict in the package (Build with `open_questions` must be `blocked`; no minimum-cycle field — `validation/FIELD_NOTES.md`, 2026-11-14 item 6).
 
 ## Contents
 

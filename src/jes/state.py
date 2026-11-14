@@ -177,7 +177,8 @@ def checklist_for(mode: str | None, status: str | None, current: object) -> obje
 def initial_state(cycle_intent: str | None, scope: str | None, mode: str) -> dict:
     """A schema-valid state. ``mode`` is required and is not inferred from text.
 
-    Invariant 3 is unchanged: Build with open questions is stored as ``blocked``.
+    Invariant 3 (Engineer decision 2026-11-14, ``validation/FIELD_NOTES.md``):
+    Build with open questions is stored as ``blocked``; no minimum-cycle field.
     """
     if mode not in MODES:
         raise SystemExit(f"invalid mode: {mode}")
