@@ -97,7 +97,20 @@
       "items": { "type": "string" }
     },
     "active_operation": {
-      "type": ["string", "null"]
+      "description": "Null, or one name from the operation set in docs/08_ENGINEERING_OPERATIONS.md. That document defines the set. This schema only checks it.",
+      "type": ["string", "null"],
+      "enum": [
+        null,
+        "Research",
+        "Analyze",
+        "Plan",
+        "Implement",
+        "Review",
+        "Validate",
+        "Document",
+        "Explain",
+        "Refactor"
+      ]
     },
     "authority_gates": {
       "type": "array",

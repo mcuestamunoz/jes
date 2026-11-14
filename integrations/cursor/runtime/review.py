@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import importlib.util
 
-from state_tool import normalize_movement_trigger
+from state_tool import normalize_movement_trigger, validate_state
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
@@ -45,6 +45,9 @@ def load_state() -> dict:
 def save_state(state: dict) -> None:
     state = normalize_movement_trigger(dict(state))
     state["updated_at"] = utc_now()
+    errors = validate_state(state)
+    if errors:
+        raise SystemExit("INVALID\n" + "\n".join(f"- {e}" for e in errors))
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

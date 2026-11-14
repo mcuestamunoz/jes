@@ -1,33 +1,39 @@
 # Cursor Policy — Runtime State v0
 
-This policy materializes `RUNTIME.md` for Cursor agents.
+This policy materializes the state half of `integrations/cursor/RUNTIME.md`.
 
-Scope of v0:
-- Interpretation
-- Engineering State create / restore / persist
+It covers `integrations/cursor/runtime/state_tool.py` only:
+
+- Interpretation (`interpret`, `infer_initial_mode`)
+- Engineering State create / restore / persist / clear
+- `validate` against `integrations/cursor/runtime/engineering_state.schema.json`
 - Engineering HUD
-- No Operations yet
+- Lifecycle `move`
+
+Selection and operations are other policies (`operation_selection_v0.md`, `research_v0.md`, `review_v0.md`, `explain_v0.md`, `analyze_v0.md`, `plan_v0.md`, `implement_v0.md`). This policy does not run them.
 
 Core references:
+
 - `docs/02.6_ENGINEERING_STATE.md`
 - `docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`
 - `integrations/cursor/RUNTIME.md`
 
-Tool:
-- `integrations/cursor/runtime/state_tool.py`
+Dependency: `integrations/cursor/runtime/requirements.txt`.
 
 ---
 
 ## Mandatory behavior
 
-1. Detect whether the user message is a **Cycle Intent**.
-2. If it is not a Cycle Intent, do **not** create Engineering State.
+1. Detect whether the user message is a **Cycle Intent** with `looks_like_cycle_intent` (keyword heuristic).
+2. If it is not a Cycle Intent, do **not** create Engineering State (`NO_CYCLE`).
 3. If it is a Cycle Intent:
-   - create or restore state via Runtime rules,
+   - create or restore state,
    - keep state invisible by default,
    - show Engineering HUD only when blocked / awaiting approval / user asks / verbose.
 4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
-5. Do not invent Operations in v0 (`active_operation` must remain `null`).
+5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
+6. `validate` (`cmd_validate`) checks the file on disk with `validate_state`. It does not rewrite the file. Legacy `movement_trigger.note` is invalid until a writer saves `reason`.
+7. `move` (`cmd_move`) requires a trigger type from the schema and refuses while `authority_gates` is non-empty. It does not enforce the rest of `update_mode` in `docs/02.6_ENGINEERING_STATE.md` (open questions, mode/operation coherence, closure). That gap is recorded in `validation/FIELD_NOTES.md` (2026-11-14).
 
 ---
 
@@ -44,7 +50,7 @@ Do **not** treat as Cycle Intent:
 - one-word acknowledgements,
 - casual chat without an engineering objective.
 
-When unsure, ask a clarification question instead of creating state.
+`infer_initial_mode` uses keywords in the intent text. `Explore` is the fallback. The script does not read the repository to choose the mode.
 
 ---
 
@@ -63,18 +69,22 @@ python3 integrations/cursor/runtime/state_tool.py interpret \
 python3 integrations/cursor/runtime/state_tool.py show --hud
 python3 integrations/cursor/runtime/state_tool.py hud
 
-# Validate / clear
+# Validate / clear / move
 python3 integrations/cursor/runtime/state_tool.py validate
 python3 integrations/cursor/runtime/state_tool.py clear --status idle
+python3 integrations/cursor/runtime/state_tool.py move --mode Validate --trigger evidence --reason "checked"
 ```
+
+Install the checker dependency first: `pip install -r integrations/cursor/runtime/requirements.txt`.
 
 ---
 
-## Success criteria for Runtime v0
+## Success criteria for this policy
 
 - [ ] Casual message => no state created
 - [ ] Cycle Intent => state created with `execution_status=interpreting`
-- [ ] Initial mode inferred (not forced to Explore)
+- [ ] Initial mode comes from `infer_initial_mode`, not a forced Explore
 - [ ] Persist/restore works through `.jes/state/engineering_state.json`
 - [ ] HUD hidden by default; visible on block/gate/request
-- [ ] `active_operation` remains null
+- [ ] `state_tool.py` leaves `active_operation` null
+- [ ] `validate` prints `VALID` only when the file matches `engineering_state.schema.json`

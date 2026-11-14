@@ -6,7 +6,8 @@ It sits between:
 
 - `FOUNDATION.md` (behavioral contract)
 - `RUNTIME.md` (how cycles/state/lifecycle live in Cursor)
-- `commands/` and `prompts/` (operational implementation)
+- `runtime/` and `policies/` (what this integration runs today)
+- `commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/` (reserved and empty)
 
 ## Purpose
 
@@ -156,21 +157,9 @@ The exact set depends on operation and cycle depth (full cycle or minimum cycle 
 
 Engineering operations are JES-level concepts. Cursor implements them; it does not define them.
 
-Reference: `../../docs/08_ENGINEERING_OPERATIONS.md`
+The operation set has one owner: `../../docs/08_ENGINEERING_OPERATIONS.md`. This file does not copy it.
 
-Initial operation set:
-
-- Research
-- Analyze
-- Plan
-- Implement
-- Review
-- Validate
-- Refactor
-- Document
-- Explain
-
-One operation may be implemented by one or more prompts depending on integration needs.
+Cursor's catalog of what it can run today is `runtime/available_operations.json` (a subset). No prompt file is populated. The materialization that runs is `runtime/`.
 
 ## Decision Gates
 
@@ -192,10 +181,8 @@ Cursor must stop and ask before proceeding when any of the following is true:
 - `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` defines state create/evolve/persist/end behavior.
 - `../../docs/08_ENGINEERING_OPERATIONS.md` defines the shared JES operation set.
 - `../../docs/09_OPERATION_SELECTION.md` defines how the next available operation is selected.
-- `rules/` constrain specific Cursor behavior.
-- `prompts/` implement operation behavior (one-to-many mapping allowed).
-- `commands/` trigger operations.
-- `skills/` and `subagents/` provide reusable specialization.
+- `runtime/` and `policies/` are the operation behavior that exists today.
+- `rules/`, `prompts/`, `commands/`, `skills/`, and `subagents/` are reserved and empty.
 
 ## Non-Goals
 

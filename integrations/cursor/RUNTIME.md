@@ -67,58 +67,59 @@ State Update + Workflow Closure Check
 
 ## Runtime v0 (current materialization)
 
-Current implementation scope:
+`runtime/state_tool.py` does this and nothing further:
 
 ```text
 User Message
-  -> Interpretation
+  -> Interpretation (`interpret`, keyword heuristic `infer_initial_mode`)
   -> Engineering State
   -> Persist / Restore
+  -> `validate` (the file on disk against `engineering_state.schema.json`)
+  -> Lifecycle `move` (typed `movement_trigger`; refuses while `authority_gates` is non-empty)
+  -> HUD (`hud`, `show`)
 ```
+
+`validate_state` is the only state check. `cmd_validate` does not rewrite the file and does not turn legacy `movement_trigger.note` into `reason`. A file that still has `note` is invalid. Writers (`save_state`, `persist`, `move`) copy `note` into `reason` and store only `reason`.
+
+Commands: `interpret`, `show`, `persist`, `clear`, `validate`, `hud`, `move`.
 
 Artifacts:
 
 - `runtime/state_tool.py`
 - `runtime/engineering_state.schema.json`
+- `runtime/requirements.txt` (`jsonschema[format]`, so `updated_at` is checked as a date-time)
 - `policies/runtime_state_v0.md`
 - `../../validation/scenario_001.md` … `scenario_003.md`
 - project snapshot: `../../.jes/state/engineering_state.json`
 
-Out of scope for v0:
-
-- Operation Selection execution
-- Operation prompts/commands
-- multi-operation catalogs
-
-Pass scenarios 001–003 before advancing to Selection / Research.
+`state_tool.py` does not select or run an operation. Selection and the operations below are separate scripts. `commands/` and `prompts/` are reserved and empty.
 
 ## Selection v0 (current materialization)
 
-Minimal Operation Selection against a one-item catalog:
+`runtime/operation_selection.py` function `select` chooses from the catalog in `runtime/available_operations.json`:
 
 ```text
-Available Operations = [Research]
+Research, Review, Explain, Analyze, Plan, Implement
 ```
 
 Artifacts:
 
-- `runtime/operation_selection.py`
+- `runtime/operation_selection.py` (`select`, `advances_cycle_intent`)
 - `runtime/available_operations.json`
 - `policies/operation_selection_v0.md`
 - `../../validation/scenario_004.md`
 
 Behavior:
 
-- coherent state (e.g. Explore) → `selected` / `Research`
-- incoherent state (e.g. Build) → `unavailable` (no improvisation)
+- one coherent operation → `selected`
+- more than one → `ambiguous` (no guess)
+- none → `unavailable`
+- Build with only Research available → `unavailable`
+- an explain-shaped Explore intent selects Explain when Explain is in the catalog, and Research when it is not (same rule for Analyze in Model)
 
-Still out of scope:
+`select` does not mutate Engineering State and does not run the operation. The keyword checks live in `advances_cycle_intent`. There is no ranking.
 
-- executing Research
-- ranking / scoring
-- multi-operation catalogs
-
-Core files must remain untouched unless a real limitation appears.
+Core files must remain untouched unless a real limitation appears. See `../../validation/CORE_MAINTENANCE.md`.
 
 ## Research v0 (current materialization)
 
@@ -238,42 +239,25 @@ Rule:
 
 ## Initial mode inference
 
-Interpretation selects `current_mode` from:
+`state_tool.py` `infer_initial_mode` looks only at keywords in the Cycle Intent text. It does not read the repository and it does not read approved decisions. `Explore` is the fallback when no keyword matches. `create_state` adds the open question `scope not yet bounded` when scope is omitted. It does not set `blocked` or `awaiting_approval` on its own.
 
-- Cycle Intent text,
-- repository context,
-- already approved decisions (ADR/plan/etc.).
-
-`Explore` is not a rigid default.
-
-If inference is unsafe:
-
-- add `open_questions`,
-- set `blocked` or `awaiting_approval`,
-- do not invent direction.
+The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still asks Interpretation to use repository context and approved decisions, and to stop when the mode is unsafe. The script does not do that. The gap is recorded in `../../validation/FIELD_NOTES.md` (2026-11-14).
 
 ---
 
 ## Mode movement during conversation
 
-Cursor updates `current_mode` only through Lifecycle/`02.6` transition rules with a typed `movement_trigger`.
+`state_tool.py` `cmd_move` is the movement the code performs:
 
-Silent update when:
+- requires `movement_trigger.type` in the schema enum,
+- stores optional text in `movement_trigger.reason` (`--note` is a flag alias; the field is `reason`),
+- refuses while `authority_gates` is non-empty,
+- sets `coherence_checklist` on Build and Validate, and clears it on other modes,
+- moves `interpreting` to `active`.
 
-- movement is routine,
-- no authority gate is crossed.
+It does not check open questions, coherence between `current_mode` and `active_operation`, or closure artifacts. It does not ask for confirmation. It will move to any mode in the schema.
 
-Explicit confirmation when:
-
-- Decide closes strategic/architectural direction,
-- Build is requested with blocking gaps,
-- scope expansion is required.
-
-If the Engineer contradicts current state:
-
-> Engineer authority wins. State adapts. Cursor does not defend the old mode.
-
-Cursor explains constraints (“to do that I need X / please approve Y”), never “I cannot because mode is X.”
+`../../docs/02.6_ENGINEERING_STATE.md` still requires those checks (`update_mode`, invariants 2, 3, 7, and 9). The script does not enforce them. Same field note as above.
 
 ---
 
@@ -345,6 +329,8 @@ Cursor does not redefine selection semantics.
 
 ## Contradiction and recovery
 
+The Python scripts do not implement this table. `cmd_move` only does what the previous section says. A session still owes the engineer the behavior below; the code will not produce it by itself.
+
 | Situation | Runtime behavior |
 |---|---|
 | Engineer asks for Build while Explore is incomplete | ask/clarify or `awaiting_approval`; do not silent-build |
@@ -361,9 +347,11 @@ Cursor does not redefine selection semantics.
 | `FOUNDATION.md` | baseline behavioral contract |
 | `OPERATING_MODEL.md` | Intent → Interpretation → Execution translation |
 | `RUNTIME.md` (this file) | how JES cycles/state/lifecycle live inside Cursor |
-| `commands/` | future operation triggers |
-| `prompts/` | future operation implementations |
-| `policies/` | future Cursor-specific policy adapters |
+| `commands/` | reserved, empty |
+| `prompts/` | reserved, empty |
+| `rules/`, `skills/`, `subagents/` | reserved, empty |
+| `policies/` | policy for each script that exists (`runtime_state_v0.md` through `implement_v0.md`) |
+| `runtime/` | the scripts this document describes |
 
 ---
 
@@ -379,4 +367,4 @@ This document does not:
 
 ---
 
-*Version: 2026.1 — Introduced: July 2026*
+*Version: 2026.2 — Updated: November 2026*

@@ -122,4 +122,4 @@ Patterns are not authority layers; they are growth mechanisms.
 
 ---
 
-*Version: 2026.2 — Updated: July 2026*
+*Version: 2026.2 — Updated: November 2026*

@@ -1,6 +1,8 @@
 """movement_trigger stores reason, as in docs/02.6_ENGINEERING_STATE.md.
 
-note is only a read alias. Schema checks use integrations/cursor/runtime/engineering_state.schema.json.
+note is only a read alias. The only validator is state_tool.validate_state,
+which applies integrations/cursor/runtime/engineering_state.schema.json to the
+document it is given. cmd_validate checks the file on disk and does not rewrite it.
 """
 
 from __future__ import annotations
@@ -106,7 +108,7 @@ class MovementTriggerTests(unittest.TestCase):
             {"type": "objective", "reason": "legacy text"},
         )
         self.assertEqual(schema_errors(loaded), [])
-        self.assertEqual(state_tool.validate_basic(loaded), [])
+        self.assertEqual(state_tool.validate_state(loaded), [])
 
         disk = json.loads(state_tool.STATE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(disk["movement_trigger"]["note"], "legacy text")
@@ -114,8 +116,9 @@ class MovementTriggerTests(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = state_tool.cmd_validate(argparse.Namespace(file=str(state_tool.STATE_PATH)))
-        self.assertEqual(rc, 0)
-        self.assertIn("VALID", buf.getvalue())
+        self.assertEqual(rc, 1)
+        self.assertIn("INVALID", buf.getvalue())
+        self.assertNotIn("\nVALID", buf.getvalue())
         disk_after = json.loads(state_tool.STATE_PATH.read_text(encoding="utf-8"))
         self.assertIn("note", disk_after["movement_trigger"])
 
@@ -159,6 +162,81 @@ class MovementTriggerTests(unittest.TestCase):
                 name,
             )
             self.assertEqual(schema_errors(saved), [], name)
+
+
+class SchemaValidatorTests(unittest.TestCase):
+    def test_validate_accepts_a_schema_document(self) -> None:
+        buf = io.StringIO()
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            json.dump(base_state(), handle)
+            path = handle.name
+        try:
+            with redirect_stdout(buf):
+                rc = state_tool.cmd_validate(argparse.Namespace(file=path))
+        finally:
+            Path(path).unlink()
+        self.assertEqual(rc, 0)
+        self.assertIn("VALID", buf.getvalue())
+
+    def test_validate_rejects_unknown_active_operation(self) -> None:
+        state = base_state()
+        state["active_operation"] = "implementation"
+        self.assertNotEqual(state_tool.validate_state(state), [])
+        self.assertNotEqual(schema_errors(state), [])
+
+    def test_validate_rejects_fields_outside_the_schema(self) -> None:
+        state = base_state()
+        state["closed_this_turn"] = True
+        errors = state_tool.validate_state(state)
+        self.assertNotEqual(errors, [])
+        self.assertEqual(errors, schema_errors(state))
+
+    def test_validate_rejects_a_bad_timestamp(self) -> None:
+        state = base_state()
+        state["updated_at"] = "not-a-date"
+        self.assertNotEqual(state_tool.validate_state(state), [])
+
+    def test_code_enums_match_the_schema(self) -> None:
+        mode_enum = {item for item in SCHEMA["properties"]["current_mode"]["enum"] if item}
+        self.assertEqual(state_tool.MODES, mode_enum)
+        trigger = next(
+            variant
+            for variant in SCHEMA["properties"]["movement_trigger"]["oneOf"]
+            if variant.get("type") == "object"
+        )
+        self.assertEqual(state_tool.TRIGGER_TYPES, set(trigger["properties"]["type"]["enum"]))
+        operations = {
+            item for item in SCHEMA["properties"]["active_operation"]["enum"] if item
+        }
+        self.assertEqual(
+            operations,
+            {
+                "Research",
+                "Analyze",
+                "Plan",
+                "Implement",
+                "Review",
+                "Validate",
+                "Document",
+                "Explain",
+                "Refactor",
+            },
+        )
+
+    def test_active_operation_enum_matches_operation_headings(self) -> None:
+        doc = (state_tool.ROOT / "docs" / "08_ENGINEERING_OPERATIONS.md").read_text(encoding="utf-8")
+        headings: list[str] = []
+        in_definitions = False
+        for line in doc.splitlines():
+            if line.startswith("## Operation definitions"):
+                in_definitions = True
+                continue
+            if in_definitions and line.startswith("## "):
+                break
+            if in_definitions and line.startswith("### "):
+                headings.append(line[4:].strip())
+        enum = [item for item in SCHEMA["properties"]["active_operation"]["enum"] if item]
+        self.assertEqual(enum, headings)
 
 
 if __name__ == "__main__":
