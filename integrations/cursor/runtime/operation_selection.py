@@ -75,10 +75,20 @@ def intent_text(state: dict, user_message: str | None) -> str:
     return (user_message or state.get("cycle_intent") or "").lower()
 
 
-def advances_cycle_intent(op: str, state: dict, user_message: str | None) -> bool:
-    """Coherence with Cycle Intent (not ranking)."""
+def advances_cycle_intent(
+    op: str,
+    state: dict,
+    user_message: str | None,
+    available: list[str] | None = None,
+) -> bool:
+    """Coherence with Cycle Intent (not ranking).
+
+    Research yields to Explain or Analyze only when that operation is in
+    Available Operations. A catalog that does not list them still selects Research.
+    """
     text = intent_text(state, user_message)
     mode = state.get("current_mode")
+    available = available or []
 
     if op == "Review":
         return mode in MODE_COMPAT["Review"]
@@ -145,12 +155,18 @@ def advances_cycle_intent(op: str, state: dict, user_message: str | None) -> boo
     if op == "Research":
         if mode not in MODE_COMPAT["Research"]:
             return False
-        # Leave explain-primary Explore intents to Explain when both exist.
-        if mode == "Explore" and any(k in text for k in ("explain", "summarize", "describe")):
+        if (
+            "Explain" in available
+            and mode == "Explore"
+            and any(k in text for k in ("explain", "summarize", "describe"))
+        ):
             return False
-        # Leave analyze-primary Model intents to Analyze when both exist.
-        if mode == "Model" and any(
-            k in text for k in ("analyze", "analysis", "constraints", "risks", "mental model")
+        if (
+            "Analyze" in available
+            and mode == "Model"
+            and any(
+                k in text for k in ("analyze", "analysis", "constraints", "risks", "mental model")
+            )
         ):
             return False
         return True
@@ -158,11 +174,16 @@ def advances_cycle_intent(op: str, state: dict, user_message: str | None) -> boo
     return False
 
 
-def is_op_coherent(op: str, state: dict, user_message: str | None = None) -> bool:
+def is_op_coherent(
+    op: str,
+    state: dict,
+    user_message: str | None = None,
+    available: list[str] | None = None,
+) -> bool:
     modes = MODE_COMPAT.get(op, set())
     if state.get("current_mode") not in modes:
         return False
-    return advances_cycle_intent(op, state, user_message)
+    return advances_cycle_intent(op, state, user_message, available)
 
 
 def select(state: dict, available: list[str], user_message: str | None = None) -> dict:
@@ -171,7 +192,9 @@ def select(state: dict, available: list[str], user_message: str | None = None) -
     if not ok:
         return result("unavailable", reason=reason)
 
-    coherent = [op for op in available if is_op_coherent(op, state, user_message)]
+    coherent = [
+        op for op in available if is_op_coherent(op, state, user_message, available)
+    ]
 
     if len(coherent) == 1:
         op = coherent[0]
@@ -198,9 +221,20 @@ def select(state: dict, available: list[str], user_message: str | None = None) -
     )
 
 
+def declared_or_override(raw: str | None) -> list[str]:
+    """Available Operations for this call.
+
+    No override means the catalog in available_operations.json.
+    A comma-separated override is how a scenario states a smaller catalog.
+    """
+    if not raw:
+        return available_operations()
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
 def cmd_select(args: argparse.Namespace) -> int:
     state = load_state(Path(args.state) if args.state else None)
-    available = available_operations()
+    available = declared_or_override(args.available)
     out = select(state, available, args.message)
     print(json.dumps(out, indent=2, ensure_ascii=False))
     if out["status"] == "selected":
@@ -222,6 +256,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("select", help="Select next operation from state + available ops")
     s.add_argument("--state", help="Path to Engineering State JSON (default: .jes/state/...)")
     s.add_argument("--message", help="Optional user message")
+    s.add_argument(
+        "--available",
+        help="Comma-separated Available Operations. Default: available_operations.json.",
+    )
     s.set_defaults(func=cmd_select)
 
     a = sub.add_parser("available", help="List Available Operations declared by Cursor")

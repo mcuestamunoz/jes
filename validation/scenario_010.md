@@ -40,7 +40,7 @@ python3 integrations/cursor/runtime/plan.py run
 python3 integrations/cursor/runtime/state_tool.py move \
   --mode Build \
   --trigger objective \
-  --note "Engineer requested Implement of approved plan" \
+  --reason "Engineer requested Implement of approved plan" \
   --intent "$MSG_IMPL"
 
 python3 integrations/cursor/runtime/operation_selection.py select

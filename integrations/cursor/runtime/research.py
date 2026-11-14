@@ -23,6 +23,8 @@ INTEGRATIONS_DIR = ROOT / "integrations"
 # Import selection from sibling module without package install.
 import importlib.util
 
+from state_tool import normalize_movement_trigger
+
 _spec = importlib.util.spec_from_file_location(
     "operation_selection",
     Path(__file__).resolve().parent / "operation_selection.py",
@@ -44,7 +46,7 @@ def load_state() -> dict:
 
 
 def save_state(state: dict) -> None:
-    state = dict(state)
+    state = normalize_movement_trigger(dict(state))
     state["updated_at"] = utc_now()
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

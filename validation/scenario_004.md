@@ -95,7 +95,7 @@ p.write_text(json.dumps(state, indent=2) + '\n')
 print('SEED_BUILD_STATE')
 PY
 
-python3 integrations/cursor/runtime/operation_selection.py select
+python3 integrations/cursor/runtime/operation_selection.py select --available Research
 # expect: status=unavailable
 
 # Cleanup
@@ -112,7 +112,7 @@ python3 integrations/cursor/runtime/state_tool.py interpret \
   --message "Explain how Operation Selection fits into the Core architecture." \
   --persist
 
-python3 integrations/cursor/runtime/operation_selection.py select
+python3 integrations/cursor/runtime/operation_selection.py select --available Research
 # expect: status=selected, operation=Research
 
 python3 integrations/cursor/runtime/state_tool.py clear --status idle
