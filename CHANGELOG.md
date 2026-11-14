@@ -2,6 +2,12 @@
 
 All notable changes to the JARVIS Engineering System (JES) are documented in this file.
 
+## Unreleased
+
+### Notes
+
+- Document Engineer decision (2026-11-14): invariant 3 stays strict in `jes check` / `jes state move` with no minimum-cycle acceptance field; recorded in `validation/FIELD_NOTES.md`. Core `docs/02.6` unchanged.
+
 ## v1.4.0 — 2026-11-14
 
 ### Added
