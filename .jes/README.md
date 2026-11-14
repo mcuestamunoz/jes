@@ -3,6 +3,7 @@
 This directory holds project-owned JES runtime artifacts.
 
 - `state/engineering_state.json` — persistent Engineering State snapshot when Lifecycle requires persistence. From the project directory: `jes state new --mode <Mode>`, `jes state show`, `jes state validate` (same as `jes check`). No rule requires them. The commands use this directory, not the location of the `jes` package.
+- `state/history.jsonl` — append-only index written by `jes state new` and `jes state move`. Each line is a pointer (time, modes, Work Order id, reason, git commit, artifact paths), not the content of those files. It is versioned in git and must not be git-ignored. It helps people and agents find refactors, reviews, and documentation. It is never the source of truth. The code, contracts, Work Orders, and git win if they disagree with a line. `jes state show --history` lists it.
 
 Consuming projects (e.g. Jarvis) may also own:
 

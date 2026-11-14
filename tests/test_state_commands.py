@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -147,6 +148,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertIn("invariant 3:", buf.getvalue())
         saved = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(saved["current_mode"], "Plan")
+        self.assertFalse((Path.cwd() / ".jes" / "state" / "history.jsonl").exists())
 
     def test_show_prints_the_hud(self) -> None:
         main(["state", "new", "--mode", "Design", "--intent", "Compare two shapes"])
@@ -185,6 +187,100 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertTrue(written.is_file())
         saved = json.loads(written.read_text(encoding="utf-8"))
         self.assertEqual(saved["current_mode"], "Model")
+
+    def test_history_is_append_only_and_holds_pointers(self) -> None:
+        history = Path.cwd() / ".jes" / "state" / "history.jsonl"
+        history.parent.mkdir(parents=True)
+        first = '{"timestamp":"2020-01-01T00:00:00+00:00","from_mode":null,"to_mode":"Explore","wo_id":"WO-OLD","reason":null,"git_commit":null,"artifacts":{"contract":null,"report":null,"tests":null}}\n'
+        second = first.replace("WO-OLD", "WO-KEEP")
+        history.write_text(first + second, encoding="utf-8")
+
+        contract = Path.cwd() / "contract.md"
+        contract.write_text("this body must not be copied into the index\n", encoding="utf-8")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(
+                [
+                    "state",
+                    "new",
+                    "--mode",
+                    "Explore",
+                    "--wo",
+                    "WO-1",
+                    "--contract",
+                    "contract.md",
+                    "--report",
+                    "report.md",
+                    "--tests",
+                    "tests/test_api.py",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        lines = history.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], first.rstrip("\n"))
+        self.assertEqual(lines[1], second.rstrip("\n"))
+        self.assertEqual(len(lines), 3)
+        row = json.loads(lines[2])
+        self.assertRegex(row["timestamp"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$")
+        self.assertIsNone(row["from_mode"])
+        self.assertEqual(row["to_mode"], "Explore")
+        self.assertEqual(row["wo_id"], "WO-1")
+        self.assertIsNone(row["reason"])
+        self.assertIsNone(row["git_commit"])
+        self.assertEqual(row["artifacts"]["contract"], "contract.md")
+        self.assertEqual(row["artifacts"]["report"], "report.md")
+        self.assertEqual(row["artifacts"]["tests"], "tests/test_api.py")
+        self.assertNotIn("this body must not be copied", history.read_text(encoding="utf-8"))
+
+        with redirect_stdout(io.StringIO()):
+            rc = main(
+                [
+                    "state",
+                    "move",
+                    "--mode",
+                    "Model",
+                    "--trigger",
+                    "evidence",
+                    "--reason",
+                    "need a model",
+                    "--wo",
+                    "WO-2",
+                ]
+            )
+        self.assertEqual(rc, 0)
+        lines = history.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0], first.rstrip("\n"))
+        self.assertEqual(lines[1], second.rstrip("\n"))
+        self.assertEqual(len(lines), 4)
+        moved = json.loads(lines[3])
+        self.assertEqual(moved["from_mode"], "Explore")
+        self.assertEqual(moved["to_mode"], "Model")
+        self.assertEqual(moved["wo_id"], "WO-2")
+        self.assertEqual(moved["reason"], "need a model")
+
+        shown = io.StringIO()
+        with redirect_stdout(shown):
+            rc = main(["state", "show", "--history", "--wo", "WO-1"])
+        self.assertEqual(rc, 0)
+        body = shown.getvalue()
+        self.assertIn("HISTORY", body)
+        self.assertIn("WO-1", body)
+        self.assertNotIn("WO-2", body)
+        self.assertNotIn("WO-OLD", body)
+
+    def test_history_file_is_not_gitignored(self) -> None:
+        root = _jes_root()
+        gitignore = (root / ".gitignore").read_text(encoding="utf-8")
+        self.assertNotIn("history.jsonl", gitignore)
+        self.assertNotIn(".jes/", gitignore)
+        proc = subprocess.run(
+            ["git", "check-ignore", "-q", "--", ".jes/state/history.jsonl"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
 
 
 if __name__ == "__main__":

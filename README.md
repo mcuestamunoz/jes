@@ -106,6 +106,8 @@ jes state validate
 
 `jes state validate` is the same check as `jes check`.
 
+`jes state new` and `jes state move` append one line to `.jes/state/history.jsonl`. The line is a pointer: time, from mode, to mode, Work Order id, reason, git commit, and paths of a contract, report, or tests when those paths are known. It does not store the text of those files. The file is committed with the project. It is an index so an engineer or an agent can find a refactor, a review, or a document again. It is not the source of truth. If it disagrees with the code, a contract, a Work Order, or git, those win. `jes state show --history` lists the lines. `--wo <id>` keeps one Work Order.
+
 A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`](integrations/cursor/runtime/state_tool.py), and only so this repository's own scenarios can run. That script is not installed into other projects. It treats `plan` as a substring, so `explanation` is classified as Plan. Do not use it as the way to adopt JES. The limit is recorded in [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md) and in [`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md) (2026-11-14).
 
 ---

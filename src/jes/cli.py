@@ -14,6 +14,13 @@ from jes.check import check_path
 from jes.state import MODES, TRIGGER_TYPES, cmd_interpret, cmd_move, cmd_new, cmd_show, cmd_validate, resolve_state_path
 
 
+def _add_pointer_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--wo", help="Work Order id recorded in the history index. Not file content.")
+    parser.add_argument("--contract", help="Path of the phase contract, if known. Stored as a pointer.")
+    parser.add_argument("--report", help="Path of the phase report, if known. Stored as a pointer.")
+    parser.add_argument("--tests", help="Path of the phase tests, if known. Stored as a pointer.")
+
+
 def _add_path_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--state",
@@ -26,7 +33,10 @@ def _add_path_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--root",
         default=None,
-        help="Project directory. Default: the current directory. Ignored when --state is set.",
+        help=(
+            "Project directory for .jes/state/history.jsonl and the default state file. "
+            "Default: the current directory. --state still selects the state file when set."
+        ),
     )
 
 
@@ -47,6 +57,7 @@ def _build_parser() -> argparse.ArgumentParser:
     new.add_argument("--mode", required=True, choices=sorted(MODES))
     new.add_argument("--intent", help="Optional Cycle Intent. Without it the file stays idle.")
     new.add_argument("--scope")
+    _add_pointer_args(new)
     _add_path_args(new)
 
     interpret = state_sub.add_parser(
@@ -73,9 +84,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Text stored in movement_trigger.reason. --note is a flag alias; the JSON field is reason.",
     )
     move.add_argument("--intent", help="Optional Cycle Intent update on movement")
+    _add_pointer_args(move)
     _add_path_args(move)
 
     show = state_sub.add_parser("show", help="Print the HUD and the state JSON")
+    show.add_argument(
+        "--history",
+        action="store_true",
+        help="List the append-only history index. Not the source of truth.",
+    )
+    show.add_argument("--wo", help="Show only history lines for this Work Order id.")
     _add_path_args(show)
 
     validate = state_sub.add_parser("validate", help="Same check as jes check")
@@ -90,7 +108,17 @@ def main(argv: list[str] | None = None) -> int:
         return check_path(path)
     if args.command == "state":
         if args.state_command == "new":
-            return cmd_new(args.mode, path, intent=args.intent, scope=args.scope)
+            return cmd_new(
+                args.mode,
+                path,
+                intent=args.intent,
+                scope=args.scope,
+                root=args.root,
+                wo=args.wo,
+                contract=args.contract,
+                report=args.report,
+                tests=args.tests,
+            )
         if args.state_command == "interpret":
             return cmd_interpret(
                 args.message,
@@ -100,9 +128,26 @@ def main(argv: list[str] | None = None) -> int:
                 persist=not args.no_persist,
             )
         if args.state_command == "move":
-            return cmd_move(path, args.mode, args.trigger, reason=args.reason, intent=args.intent)
+            return cmd_move(
+                path,
+                args.mode,
+                args.trigger,
+                reason=args.reason,
+                intent=args.intent,
+                root=args.root,
+                wo=args.wo,
+                contract=args.contract,
+                report=args.report,
+                tests=args.tests,
+            )
         if args.state_command == "show":
-            return cmd_show(path, force_hud=True)
+            return cmd_show(
+                path,
+                force_hud=True,
+                history=args.history,
+                wo=args.wo,
+                root=args.root,
+            )
         if args.state_command == "validate":
             return cmd_validate(path)
     print("ERROR")

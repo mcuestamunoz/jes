@@ -12,6 +12,8 @@ Portable commands, for any repository, are in the `jes` package:
 
 They read `.jes/state/engineering_state.json` in the current directory, or `--state` / `--root`.
 
+`jes state new` and `jes state move` append a pointer line to `.jes/state/history.jsonl`. The file is versioned with the project and is not git-ignored. It helps an engineer or an agent find a refactor, a review, or a document. It is never the source of truth: the code, contracts, Work Orders, and git win if they disagree. `jes state show --history` lists it. `--wo <id>` filters by Work Order id.
+
 `integrations/cursor/runtime/state_tool.py` is the jes-internal scenario runner. It still has `infer_initial_mode` and `looks_like_cycle_intent`. Those lists are not in the package. The script's `move` calls `jes.state.cmd_move`.
 
 Selection and operations are other policies (`operation_selection_v0.md`, `research_v0.md`, `review_v0.md`, `explain_v0.md`, `analyze_v0.md`, `plan_v0.md`, `implement_v0.md`). This policy does not run them.

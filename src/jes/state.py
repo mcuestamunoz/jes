@@ -11,6 +11,7 @@ Validation is ``jes.check.validate_state`` and the one schema next to that modul
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,6 +50,28 @@ def resolve_state_path(state: str | None = None, root: str | None = None) -> Pat
         return Path(state)
     base = Path(root) if root else Path.cwd()
     return base / ".jes" / "state" / "engineering_state.json"
+
+
+def project_root(state_file: Path, root: str | Path | None = None) -> Path:
+    """Directory that owns ``.jes/state/history.jsonl``.
+
+    ``--root`` wins. Otherwise a state file at ``<project>/.jes/state/engineering_state.json``
+    names that project. Any other state path keeps history beside that file's parent
+    so a caller cannot write into a different repository by accident.
+    """
+    if root:
+        return Path(root)
+    if (
+        state_file.name == "engineering_state.json"
+        and state_file.parent.name == "state"
+        and state_file.parent.parent.name == ".jes"
+    ):
+        return state_file.parent.parent.parent
+    return state_file.parent
+
+
+def history_path(root: Path) -> Path:
+    return root / ".jes" / "state" / "history.jsonl"
 
 
 def empty_state() -> dict:
@@ -180,18 +203,115 @@ def should_show_hud(state: dict, force: bool = False) -> bool:
     return state.get("execution_status") in {"blocked", "awaiting_approval"}
 
 
+def git_head(root: Path) -> str | None:
+    """Current commit of ``root``, or null when ``root`` is not a git checkout."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    sha = result.stdout.strip()
+    return sha or None
+
+
+def active_wo_id(root: Path, explicit: str | None = None) -> str | None:
+    """The WO id the caller passed, or the single accepted order under ``.jes/bot/orders``.
+
+    Zero or several accepted orders is not a guess: the pointer stays null.
+    """
+    if explicit:
+        return explicit
+    orders = root / ".jes" / "bot" / "orders"
+    if not orders.is_dir():
+        return None
+    found: list[str] = []
+    for path in sorted(orders.glob("*.md")):
+        wid = None
+        status = None
+        for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("id:"):
+                wid = line.split(":", 1)[1].strip()
+            elif line.startswith("status:"):
+                status = line.split(":", 1)[1].strip().split()[0]
+        if status == "accepted" and wid:
+            found.append(wid)
+    if len(found) == 1:
+        return found[0]
+    return None
+
+
+def history_record(
+    root: Path,
+    from_mode: str | None,
+    to_mode: str | None,
+    reason: str | None,
+    wo: str | None = None,
+    contract: str | None = None,
+    report: str | None = None,
+    tests: str | None = None,
+) -> dict:
+    """Pointers only. No document bodies, no diffs."""
+    return {
+        "timestamp": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "from_mode": from_mode,
+        "to_mode": to_mode,
+        "wo_id": active_wo_id(root, wo),
+        "reason": reason,
+        "git_commit": git_head(root),
+        "artifacts": {
+            "contract": contract,
+            "report": report,
+            "tests": tests,
+        },
+    }
+
+
+def append_history(root: Path, record: dict) -> None:
+    """Append one JSON line. Existing lines are never rewritten or deleted."""
+    path = history_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def read_history(root: Path, wo: str | None = None) -> list[dict]:
+    path = history_path(root)
+    if not path.is_file():
+        return []
+    rows: list[dict] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if wo is not None and row.get("wo_id") != wo:
+            continue
+        rows.append(row)
+    return rows
+
+
 def cmd_new(
     mode: str,
     path: Path,
     intent: str | None = None,
     scope: str | None = None,
+    root: str | Path | None = None,
+    wo: str | None = None,
+    contract: str | None = None,
+    report: str | None = None,
+    tests: str | None = None,
 ) -> int:
-    if path.exists():
-        existing = read_state(path)
-        if is_live(existing):
-            print("ERROR")
-            print("- a live cycle already exists")
-            return 2
+    previous = read_state(path) if path.exists() else empty_state()
+    if path.exists() and is_live(previous):
+        print("ERROR")
+        print("- a live cycle already exists")
+        return 2
     state = initial_state(intent, scope, mode)
     errors = validate_state(state)
     if errors:
@@ -200,6 +320,20 @@ def cmd_new(
             print(f"- {item}")
         return 1
     write_state(state, path)
+    project = project_root(path, root)
+    append_history(
+        project,
+        history_record(
+            project,
+            previous.get("current_mode"),
+            mode,
+            None,
+            wo=wo,
+            contract=contract,
+            report=report,
+            tests=tests,
+        ),
+    )
     print(f"CREATED {path}")
     print(render_hud(state))
     return 0
@@ -257,6 +391,11 @@ def cmd_move(
     trigger: str,
     reason: str | None = None,
     intent: str | None = None,
+    root: str | Path | None = None,
+    wo: str | None = None,
+    contract: str | None = None,
+    report: str | None = None,
+    tests: str | None = None,
 ) -> int:
     """Same transition checks as the reference ``cmd_move``, including invariant 5.
 
@@ -300,7 +439,22 @@ def cmd_move(
         for item in errors:
             print(f"- {item}")
         return 2
+    from_mode = read_state(path).get("current_mode")
     write_state(state, path)
+    project = project_root(path, root)
+    append_history(
+        project,
+        history_record(
+            project,
+            from_mode,
+            mode,
+            reason,
+            wo=wo,
+            contract=contract,
+            report=report,
+            tests=tests,
+        ),
+    )
     print("MOVED")
     print(f"current_mode: {state['current_mode']}")
     print(f"movement_trigger: {state['movement_trigger']}")
@@ -308,7 +462,23 @@ def cmd_move(
     return 0
 
 
-def cmd_show(path: Path, force_hud: bool = True) -> int:
+def cmd_show(
+    path: Path,
+    force_hud: bool = True,
+    history: bool = False,
+    wo: str | None = None,
+    root: str | Path | None = None,
+) -> int:
+    project = project_root(path, root)
+    if history:
+        rows = read_history(project, wo)
+        print("HISTORY")
+        if not rows:
+            print("(none)")
+            return 0
+        for row in rows:
+            print(json.dumps(row, ensure_ascii=False))
+        return 0
     state = read_state(path)
     if should_show_hud(state, force=force_hud):
         print(render_hud(state))

@@ -81,6 +81,8 @@ jes state validate     # same function as jes check
 
 `jes check` and `jes state` are optional. No rule requires them. Exit codes: 0 valid, 1 invalid (the error list), 2 missing file or a bad invocation.
 
+`jes state new` and `jes state move` append one JSON line to `.jes/state/history.jsonl` in the project. Lines are only added. Nothing rewrites or deletes an older line. Each line points at a time, the modes, a Work Order id, `movement_trigger.reason`, the current git commit (null when the directory is not a git checkout), and artifact paths (contract, report, tests) when those paths are known. It does not copy file contents. The file is part of the project git history. It is not listed in `.gitignore`. It is an index for finding refactors, deep reviews, and detailed documentation. It is never the source of truth. The code, contracts, Work Orders, and git win when they disagree with it. `jes state show --history` prints the lines. `--wo <id>` filters them.
+
 `runtime/state_tool.py` is a jes-internal reference for `validation/scenario_*.md`. It still defaults to this repository's state file and still contains `infer_initial_mode`. That heuristic is not installed into other repositories. Operation scripts (`research.py`, `plan.py`, `implement.py`, and the rest) stay in this directory for the same reason.
 
 Artifacts:
