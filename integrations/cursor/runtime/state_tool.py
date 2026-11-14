@@ -30,6 +30,7 @@ from jes.check import SCHEMA_PATH, validate_state  # noqa: E402
 from jes.state import (  # noqa: E402
     MODES,
     TRIGGER_TYPES,
+    StateFileError,
     cmd_move as package_move,
     empty_state,
     initial_state,
@@ -49,7 +50,12 @@ EMPTY_NOTE = empty_state()
 
 
 def load_state() -> dict:
-    return read_state(STATE_PATH)
+    try:
+        return read_state(STATE_PATH)
+    except StateFileError as exc:
+        print("ERROR")
+        print(f"- {exc.message}")
+        raise SystemExit(2) from exc
 
 
 def save_state(state: dict) -> None:

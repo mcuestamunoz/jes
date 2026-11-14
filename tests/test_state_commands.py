@@ -11,6 +11,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -281,6 +282,61 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
             text=True,
         )
         self.assertNotEqual(proc.returncode, 0)
+
+    def test_corrupt_state_and_history_exit_2(self) -> None:
+        path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("{not json", encoding="utf-8")
+        for argv in (
+            ["state", "move", "--mode", "Plan", "--trigger", "evidence"],
+            ["state", "show"],
+            ["state", "validate"],
+            ["state", "interpret", "--message", "Look around the module", "--mode", "Explore"],
+        ):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("ERROR", buf.getvalue())
+            self.assertIn("not JSON", buf.getvalue())
+
+        history = path.parent / "history.jsonl"
+        history.write_text('{"wo_id":"WO-1"}\nthis is not json\n', encoding="utf-8")
+        path.write_text("{}", encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["state", "show", "--history"])
+        self.assertEqual(rc, 2)
+        self.assertIn("history line 2", buf.getvalue())
+
+    def test_failed_replace_does_not_append_history(self) -> None:
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                main(["state", "new", "--mode", "Explore", "--intent", "Start", "--scope", "docs"]),
+                0,
+            )
+        state_path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        history = state_path.parent / "history.jsonl"
+        before_state = state_path.read_text(encoding="utf-8")
+        before_history = history.read_text(encoding="utf-8")
+        with unittest.mock.patch("jes.state.os.replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                main(
+                    [
+                        "state",
+                        "move",
+                        "--mode",
+                        "Model",
+                        "--trigger",
+                        "evidence",
+                        "--reason",
+                        "try",
+                    ]
+                )
+        self.assertEqual(state_path.read_text(encoding="utf-8"), before_state)
+        self.assertEqual(history.read_text(encoding="utf-8"), before_history)
+        leftovers = list(state_path.parent.glob(".engineering_state.*.tmp"))
+        self.assertEqual(leftovers, [])
 
 
 if __name__ == "__main__":

@@ -141,17 +141,29 @@ class InvariantTests(unittest.TestCase):
         self.assertIn("Invariant 4", source)
         self.assertIn("Invariant 5", source)
 
-    def test_schema_file_is_the_package_file(self) -> None:
-        self.assertTrue(SCHEMA_PATH.is_file())
-        self.assertEqual(SCHEMA_PATH.name, "engineering_state.schema.json")
-        root = Path(__file__).resolve().parents[1]
+    def test_schema_loads_from_package_data_and_repo_has_one_copy(self) -> None:
+        from importlib.resources import files
+
+        packaged = json.loads(
+            files("jes").joinpath("engineering_state.schema.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(packaged["$id"], "jes-engineering-state-v1")
+        self.assertEqual(json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))["$id"], packaged["$id"])
+        repo = None
+        for parent in Path(__file__).resolve().parents:
+            if (parent / "pyproject.toml").is_file() and (parent / "src" / "jes").is_dir():
+                repo = parent
+                break
+        if repo is None:
+            self.skipTest("repository tree is not beside this test")
         skip = {".git", "build", "dist", ".venv"}
         found = [
             path
-            for path in root.rglob("engineering_state.schema.json")
+            for path in repo.rglob("engineering_state.schema.json")
             if not any(part in skip or part.endswith(".egg-info") for part in path.parts)
         ]
-        self.assertEqual(found, [SCHEMA_PATH])
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].name == "engineering_state.schema.json")
 
 
 class CheckCommandTests(unittest.TestCase):

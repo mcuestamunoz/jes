@@ -11,7 +11,9 @@ Validation is ``jes.check.validate_state`` and the one schema next to that modul
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -110,23 +112,52 @@ def normalize_movement_trigger(state: dict) -> dict:
     return state
 
 
+class StateFileError(Exception):
+    """The state or history file cannot be read. Commands exit 2."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
 def read_state(path: Path) -> dict:
     if not path.exists():
         return empty_state()
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise StateFileError(f"state file is not JSON: {exc.msg}") from exc
+    if not isinstance(data, dict):
+        raise StateFileError("state file must be a JSON object")
     if data.get("status") == "empty" or "schema_version" not in data:
         return empty_state()
     return normalize_movement_trigger(data)
 
 
 def write_state(state: dict, path: Path) -> None:
+    """Write the state by replacing a temp file in the same directory.
+
+    Callers append history only after this returns, so a failed replace
+    leaves the previous state and the previous history.
+    """
     state = normalize_movement_trigger(dict(state))
     state["updated_at"] = utc_now()
     errors = validate_state(state)
     if errors:
         raise SystemExit("INVALID\n" + "\n".join(f"- {e}" for e in errors))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    payload = json.dumps(state, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".engineering_state.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def is_live(state: dict) -> bool:
@@ -286,14 +317,25 @@ def read_history(root: Path, wo: str | None = None) -> list[dict]:
     if not path.is_file():
         return []
     rows: list[dict] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
-        row = json.loads(line)
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise StateFileError(f"history line {number} is not JSON: {exc.msg}") from exc
+        if not isinstance(row, dict):
+            raise StateFileError(f"history line {number} must be a JSON object")
         if wo is not None and row.get("wo_id") != wo:
             continue
         rows.append(row)
     return rows
+
+
+def exit_on_bad_file(exc: StateFileError) -> int:
+    print("ERROR")
+    print(f"- {exc.message}")
+    return 2
 
 
 def cmd_new(
@@ -307,7 +349,10 @@ def cmd_new(
     report: str | None = None,
     tests: str | None = None,
 ) -> int:
-    previous = read_state(path) if path.exists() else empty_state()
+    try:
+        previous = read_state(path) if path.exists() else empty_state()
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
     if path.exists() and is_live(previous):
         print("ERROR")
         print("- a live cycle already exists")
@@ -335,7 +380,11 @@ def cmd_new(
         ),
     )
     print(f"CREATED {path}")
-    print(render_hud(state))
+    # HUD stays hidden unless the new cycle is blocked or awaiting approval.
+    # docs/02.6 and docs/08 do not define HUD visibility. integrations/cursor/RUNTIME.md does:
+    # invisible by default, shown when blocked, awaiting approval, or the engineer asks.
+    if should_show_hud(state):
+        print(render_hud(state))
     return 0
 
 
@@ -353,11 +402,17 @@ def cmd_interpret(
         print(f"- invalid mode: {mode}")
         return 2
     text = message.strip()
-    existing = read_state(path)
+    try:
+        existing = read_state(path)
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
     if is_live(existing) and existing.get("cycle_intent"):
         if existing["cycle_intent"].strip().lower() == text.lower():
             print("RESTORE")
-            print(render_hud(existing))
+            if should_show_hud(existing):
+                print(render_hud(existing))
+            else:
+                print("hud: hidden")
             print(json.dumps(existing, indent=2, ensure_ascii=False))
             return 0
         print("CONFLICT")
@@ -402,7 +457,10 @@ def cmd_move(
     ``reason`` is stored in ``movement_trigger.reason``. A legacy ``note`` on
     disk is a read alias and is not written back.
     """
-    state = read_state(path)
+    try:
+        state = read_state(path)
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
     if state.get("status") == "empty" or "schema_version" not in state:
         print("NO_LIVE_STATE")
         return 2
@@ -471,7 +529,10 @@ def cmd_show(
 ) -> int:
     project = project_root(path, root)
     if history:
-        rows = read_history(project, wo)
+        try:
+            rows = read_history(project, wo)
+        except StateFileError as exc:
+            return exit_on_bad_file(exc)
         print("HISTORY")
         if not rows:
             print("(none)")
@@ -479,7 +540,10 @@ def cmd_show(
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
         return 0
-    state = read_state(path)
+    try:
+        state = read_state(path)
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
     if should_show_hud(state, force=force_hud):
         print(render_hud(state))
     print(json.dumps(state, indent=2, ensure_ascii=False))

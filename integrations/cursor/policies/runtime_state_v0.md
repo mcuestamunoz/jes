@@ -32,10 +32,10 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
 
 1. `jes state interpret` does not classify the message. The caller passes `--mode`. The jes-internal scenario script still uses `looks_like_cycle_intent` and prints `NO_CYCLE` for a casual message.
 2. The package does not infer a mode from English words.
-3. When a cycle is created:
+3. When a cycle is created (`jes state new` or `jes state interpret`):
    - create or restore state,
-   - keep state invisible by default,
-   - show Engineering HUD only when blocked / awaiting approval / user asks / verbose.
+   - print the HUD only when status is `blocked` or `awaiting_approval`.
+   `docs/02.6_ENGINEERING_STATE.md` and `docs/08_ENGINEERING_OPERATIONS.md` do not define HUD visibility. `integrations/cursor/RUNTIME.md` does: the state stays invisible unless it is blocked, awaiting approval, or the engineer asks. `jes state show` prints the HUD because that command is the engineer asking. `jes state new` follows the same rule as `interpret` (the code was changed to match `RUNTIME.md`, not the other way around).
 4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
 5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
 6. `validate` (`cmd_validate`) checks the file on disk with `validate_state`. It does not rewrite the file. Legacy `movement_trigger.note` is invalid until a writer saves `reason`.
@@ -82,10 +82,10 @@ Install from the repo root: `pip install -e .` or `pip install -r integrations/c
 
 ## Success criteria for this policy
 
-- [ ] Casual message => no state created
-- [ ] Cycle Intent => state created with `execution_status=interpreting`
-- [ ] `jes state` requires `--mode` and does not call `infer_initial_mode`
-- [ ] Persist/restore works through `.jes/state/engineering_state.json`
-- [ ] HUD hidden by default; visible on block/gate/request
-- [ ] `state_tool.py` leaves `active_operation` null
-- [ ] `validate` prints `VALID` only when `jes.check.validate_state` accepts the file
+- [x] Casual message => no state created (`validation/scenario_001.md`, case A, on the jes-internal script)
+- [x] Cycle Intent => state created with `execution_status=interpreting` (`validation/scenario_001.md`, case B)
+- [ ] `jes state` requires `--mode` and does not call `infer_initial_mode` (package tests, not the scenarios)
+- [x] Persist/restore works through `.jes/state/engineering_state.json` (`validation/scenario_002.md`)
+- [x] HUD hidden by default; visible on block/gate/request (`validation/scenario_003.md`)
+- [x] `state_tool.py` leaves `active_operation` null (`validation/scenario_005.md` through `validation/scenario_010.md`)
+- [x] `validate` prints `VALID` only when `jes.check.validate_state` accepts the file (`validation/scenario_001.md`, case B)

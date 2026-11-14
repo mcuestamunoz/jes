@@ -50,7 +50,7 @@ Not decided by the checker, and not invented: invariant 4 (who closed Decide). I
 
 `docs/02.6_ENGINEERING_STATE.md` still does not name a file path (storage format is a non-goal there). The reference path `.jes/state/engineering_state.json` is stated in `.jes/README.md` and the root README. 02.6 was not edited to require that file.
 
-Decisions made here, not left open: empty files under `rules/`, `workflows/`, `prompts/`, and `templates/` carry a one-line reservation and a link to the owner, instead of invented text or deletion. `integrations/cursor/commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/` stay as empty placeholders; the Cursor docs now say so. `active_operation` uses the full operation set from 08, not the smaller Cursor catalog.
+Decisions made here, not left open: 14 reserved files under `rules/`, `workflows/`, `prompts/`, and `templates/` carry a one-line reservation and a link to the owner, instead of invented text or deletion. 5 directories, `integrations/cursor/commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/`, stay empty. The Cursor docs now say so. `active_operation` uses the full operation set from 08, not the smaller Cursor catalog.
 
 ## 2026-11-01
 

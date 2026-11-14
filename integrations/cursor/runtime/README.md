@@ -93,4 +93,4 @@ That installs the `jes` package from the repository root (`pyproject.toml`). `js
 ## Validation
 
 See `../../../validation/scenario_001.md` … `scenario_010.md` and `../../../validation/MATRIX.md`.
-Unit tests: `test_state_tool.py`, `test_operation_selection.py`, and `../../../tests/test_check.py`.
+Unit tests: `test_state_tool.py`, `test_operation_selection.py`, `../../../tests/test_check.py`, and `../../../tests/test_state_commands.py`.

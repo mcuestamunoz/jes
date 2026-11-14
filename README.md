@@ -79,7 +79,7 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Until that tag exists, install a checkout that contains the package (`pip install -e .` from this repository, or `pip install "git+https://github.com/mcuestamunoz/jes@<commit>"`). The `v1.3` tag does not include the command. Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is invalid and prints the errors, 2 is a missing file or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
+Until that tag exists, install a checkout that contains the package (`pip install -e .` from this repository, or `pip install "git+https://github.com/mcuestamunoz/jes@<commit>"`). The `v1.3` tag does not include the command. Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
 
 ### Start a cycle, and close it
 
