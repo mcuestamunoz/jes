@@ -41,7 +41,9 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
 
 ---
 
-## Cycle Intent heuristic (v0)
+## Cycle Intent heuristic (scenario script only)
+
+`jes state` does not use this list. `state_tool.py` still does, for `validation/scenario_*.md`.
 
 Treat as Cycle Intent when the message has engineering substance and an expected outcome, for example:
 
