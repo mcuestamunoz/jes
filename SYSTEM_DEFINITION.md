@@ -77,35 +77,9 @@ JES must never:
 
 These principles govern all decisions inside JES.
 
-**P0 — Engineering First**  
-JES exists to improve engineering, not to demonstrate AI capabilities.
+The catalog has one owner: [`docs/01_PRINCIPLES.md`](docs/01_PRINCIPLES.md). That file states the nine principles, P1 through P9. This file does not copy them.
 
-**P1 — Human Authority**  
-Technical authority is never delegated. Agents can propose, implement, analyze, and review. Final decisions always belong to the engineer.
-
-**P2 — AI as Collaborator**  
-Implementation can be delegated. Design authority cannot.
-
-**P3 — Repository First**  
-All relevant knowledge lives in the repository.
-
-**P4 — Documentation as Engineering**  
-Documentation is part of the system, not post-work.
-
-**P5 — Deterministic Engineering**  
-Every change must be reproducible, verifiable, and traceable.
-
-**P6 — Replaceable Tools**  
-Tools are replaceable. System architecture must never depend on one vendor/tool.
-
-**P7 — Context over Memory**  
-Agents work from explicit context. They must not rely on conversation memory.
-
-**P8 — Continuous Validation**  
-No implementation is complete without validation.
-
-**P9 — Simplicity by Default**  
-Every added component increases complexity and must justify its value.
+P9 in the owner is **Justified Complexity**. The boundary in section 4, "Grow in complexity without clear value", is the limit that principle governs. It is not a second statement of P9.
 
 ---
 
