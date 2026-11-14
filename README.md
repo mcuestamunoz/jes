@@ -60,7 +60,9 @@ engineering:
     version: "1.4.0"
 ```
 
-Pin **v1.4.0** (`"1.4"` / `1.4.0`). That tag is the current release. It includes `jes check` and `jes state`. `v1.3` remains the first Cursor implementation validation and does not include those commands. `v2.0` stays reserved for a second integration.
+Pin **v1.4.0** (`"1.4"` / `1.4.0`, install `git+https://github.com/mcuestamunoz/jes@v1.4.0`). That tag is the current release and the recommended pin on **main** until the next tag: behaviour is identical to what you get from this branch today. Documentation fixes on main (including invariant 3 wording from PR #12 and the README/runtime notes in this file) ship with the **next** release; they do not require a new pin yet. The release includes `jes check` and `jes state`. `v1.3` remains the first Cursor implementation validation and does not include those commands. `v2.0` stays reserved for a second integration.
+
+**Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
 **Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), the state file is `.jes/state/engineering_state.json` in that project. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` read that JSON path from the current directory. Create the file with an explicit mode (no keyword guess):
 
@@ -79,7 +81,11 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json). Invariant 3 is strict: `open_questions` with `current_mode` Build requires `execution_status` `blocked`; there is no field for a minimum-cycle acceptance ([`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md), Engineer decision 2026-11-14).
+Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+
+**Validation entry points:** `jes check` and `jes state validate` call `jes.check.check_path`, which reads the file, prints `VALID` / `INVALID` / `ERROR`, and sets the exit code. **Pure check logic:** `jes.check.validate_state` (schema first, then invariants). **Schema:** a single file, [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json) (package data beside `jes.check`).
+
+**Atomic writes:** `jes state new`, `interpret` (when persisting), and `move` call `jes.state.write_state`: JSON is written to a temp file in the same directory, flushed and `fsync`’d, then committed with `os.replace`. History is appended only after that write succeeds, so a failed replace leaves the previous state and the previous `history.jsonl` unchanged. See [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md). Invariant 3 is strict: `open_questions` with `current_mode` Build requires `execution_status` `blocked`; there is no field for a minimum-cycle acceptance ([`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md), Engineer decision 2026-11-14).
 
 ### Start a cycle, and close it
 
@@ -104,7 +110,23 @@ jes state show
 jes state validate
 ```
 
-`jes state validate` is the same check as `jes check`.
+`jes state validate` is the same check as `jes check` (both use `check_path`).
+
+`jes state show` loads the file through `read_state`, which maps legacy `movement_trigger.note` to `reason` in printed JSON only; it does not rewrite the file. `jes check` and `jes state validate` read the file as stored and reject a snapshot that still has `note` until a writer persists `reason`.
+
+Optional flags on `jes state` subcommands (from `jes state <subcommand> --help`):
+
+| Flag | `new` | `interpret` | `move` |
+| --- | --- | --- | --- |
+| `--intent` | optional Cycle Intent | — | optional Cycle Intent update |
+| `--scope` | yes | yes | — |
+| `--wo` | history pointer | — | history pointer |
+| `--contract` | history pointer | — | history pointer |
+| `--report` | history pointer | — | history pointer |
+| `--tests` | history pointer | — | history pointer |
+| `--trigger` | — | — | required trigger type |
+| `--no-persist` | — | print without writing | — |
+| `--reason` / `--note` | — | — | text for `movement_trigger.reason` (`--note` is a flag alias) |
 
 `jes state new` and `jes state move` append one line to `.jes/state/history.jsonl`. The line is a pointer: time, from mode, to mode, Work Order id, reason, git commit, and paths of a contract, report, or tests when those paths are known. It does not store the text of those files. The file is committed with the project. It is an index so an engineer or an agent can find a refactor, a review, or a document again. It is not the source of truth. If it disagrees with the code, a contract, a Work Order, or git, those win. `jes state show --history` lists the lines. `--wo <id>` keeps one Work Order.
 
