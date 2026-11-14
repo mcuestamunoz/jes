@@ -38,7 +38,7 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
    `docs/02.6_ENGINEERING_STATE.md` and `docs/08_ENGINEERING_OPERATIONS.md` do not define HUD visibility. `integrations/cursor/RUNTIME.md` does: the state stays invisible unless it is blocked, awaiting approval, or the engineer asks. `jes state show` prints the HUD because that command is the engineer asking. `jes state new` follows the same rule as `interpret` (the code was changed to match `RUNTIME.md`, not the other way around).
 4. Persist to `.jes/state/engineering_state.json` only when Lifecycle requires persistence.
 5. `interpret`, `move`, and `clear` leave `active_operation` null. Operation scripts set it while they run and clear it before they finish.
-6. `validate` (`cmd_validate`) checks the file on disk with `validate_state`. It does not rewrite the file. Legacy `movement_trigger.note` is invalid until a writer saves `reason`.
+6. `validate` (`cmd_validate`) and `jes check` call `check_path` → `validate_state` on the file as stored; they do not rewrite the disk file. Legacy `movement_trigger.note` alone is invalid until a writer saves `reason`. `show` (`cmd_show`) uses `read_state`, which exposes `note` as `reason` in printed JSON without rewriting the file.
 7. `move` (`cmd_move`) requires a trigger type from the schema (invariant 5) and refuses while `authority_gates` is non-empty. It then runs the same `validate_state` as `jes check` and refuses a move that breaks invariants 2, 3, 7, 8, or 9. **Invariant 3** is strict: no field records a minimum-cycle acceptance; Build with `open_questions` must be `blocked` (Engineer decision 2026-11-14, `validation/FIELD_NOTES.md` item 6). What the checker still does not decide is recorded in the same Field Note (2026-11-14).
 
 ---
