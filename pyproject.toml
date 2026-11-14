@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jes"
-version = "1.5.0"
+version = "1.6.0"
 description = "Optional checker for a JES Engineering State file. Not required by any JES rule."
 readme = "README.md"
 requires-python = ">=3.11"

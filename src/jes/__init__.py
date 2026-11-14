@@ -3,4 +3,4 @@
 No JES rule requires this package. The methodology stays in the documents.
 """
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"

@@ -19,8 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from jes.branch import (
+    ARCHIVE_DIR_NAME,
     LEGACY_HISTORY_NAME,
     LEGACY_STATE_NAME,
+    archive_dir,
     branch_encode,
     detect_branch,
     exit_missing_state,
@@ -147,7 +149,25 @@ class StateFileError(Exception):
         self.message = message
 
 
+def is_archived_state_path(path: Path) -> bool:
+    """True when ``path`` sits under ``.jes/state/archive/``."""
+    for parent in path.parents:
+        if parent.name == ARCHIVE_DIR_NAME and parent.parent.name == "state":
+            return True
+    return False
+
+
+def refuse_archived_path(path: Path) -> int | None:
+    if is_archived_state_path(path):
+        print("ERROR")
+        print("- archived state is not live")
+        return 2
+    return None
+
+
 def read_state(path: Path) -> dict:
+    if is_archived_state_path(path):
+        raise StateFileError("archived state is not live")
     if not path.exists():
         return empty_state()
     try:
@@ -262,6 +282,26 @@ def should_show_hud(state: dict, force: bool = False) -> bool:
     return state.get("execution_status") in {"blocked", "awaiting_approval"}
 
 
+def detect_actor(root: Path) -> str | None:
+    for env_key in ("JES_ACTOR", "GIT_AUTHOR_NAME"):
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            return value
+    try:
+        result = subprocess.run(
+            ["git", "config", "user.name"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip()
+    return None
+
+
 def git_head(root: Path) -> str | None:
     """Current commit of ``root``, or null when ``root`` is not a git checkout."""
     try:
@@ -315,9 +355,10 @@ def history_record(
     contract: str | None = None,
     report: str | None = None,
     tests: str | None = None,
+    **extra: object,
 ) -> dict:
     """Pointers only. No document bodies, no diffs."""
-    return {
+    row = {
         "timestamp": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
         "from_mode": from_mode,
         "to_mode": to_mode,
@@ -330,6 +371,102 @@ def history_record(
             "tests": tests,
         },
     }
+    row.update(extra)
+    return row
+
+
+def gate_history_record(
+    root: Path,
+    gate: str,
+    reason: str,
+    actor: str | None = None,
+) -> dict:
+    return {
+        "event": "gate_cleared",
+        "timestamp": utc_now(),
+        "gate": gate,
+        "reason": reason,
+        "actor": actor,
+        "git_commit": git_head(root),
+    }
+
+
+def close_history_record(
+    root: Path,
+    branch: str,
+    cycle_intent: str | None,
+    close_reason: str,
+    into_branch: str,
+    closed_at: str,
+) -> dict:
+    return {
+        "event": "cycle_closed",
+        "timestamp": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "branch": branch,
+        "cycle_intent": cycle_intent,
+        "closed_at": closed_at,
+        "close_reason": close_reason,
+        "into": into_branch,
+        "git_commit": git_head(root),
+    }
+
+
+def branch_closed_notify_record(
+    root: Path,
+    source_branch: str,
+    cycle_intent: str | None,
+    close_reason: str,
+    into_branch: str,
+) -> dict:
+    intent = cycle_intent or "(none)"
+    summary = (
+        f"Branch {source_branch!r} (intent: {intent}) was merged/closed into {into_branch!r}: "
+        f"{close_reason}"
+    )
+    return {
+        "event": "branch_closed",
+        "timestamp": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "branch": source_branch,
+        "cycle_intent": cycle_intent,
+        "close_reason": close_reason,
+        "into": into_branch,
+        "reason": summary,
+        "git_commit": git_head(root),
+    }
+
+
+def rename_history_record(
+    root: Path,
+    old_branch: str,
+    new_branch: str,
+    actor: str | None = None,
+) -> dict:
+    return {
+        "event": "branch_renamed",
+        "timestamp": utc_now(),
+        "old_branch": old_branch,
+        "new_branch": new_branch,
+        "actor": actor,
+        "git_commit": git_head(root),
+    }
+
+
+def archive_branch_state(state_file: Path, root: Path) -> tuple[Path, Path | None]:
+    """Move live state and history into ``.jes/state/archive/`` atomically."""
+    destination_dir = archive_dir(root)
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    dest_state = destination_dir / state_file.name
+    if dest_state.exists():
+        raise SystemExit(f"archive already contains {dest_state.name}")
+    history_file = history_path_for_state(state_file)
+    dest_history: Path | None = None
+    os.replace(state_file, dest_state)
+    if history_file.is_file():
+        dest_history = destination_dir / history_file.name
+        if dest_history.exists():
+            raise SystemExit(f"archive already contains {dest_history.name}")
+        os.replace(history_file, dest_history)
+    return dest_state, dest_history
 
 
 def append_history(canonical_state: Path, record: dict, root: str | Path | None = None) -> None:
@@ -506,6 +643,134 @@ def cmd_interpret(
     return 0
 
 
+def cmd_close(
+    path: Path,
+    close_reason: str,
+    into: str = "main",
+    root: str | Path | None = None,
+    branch: str | None = None,
+) -> int:
+    """Close the current branch cycle, notify ``into``, and archive live files."""
+    refused = refuse_archived_path(path)
+    if refused is not None:
+        return refused
+    text = close_reason.strip()
+    if not text:
+        print("ERROR")
+        print("- --reason is required")
+        return 2
+    project = project_root(path, root)
+    current_branch = detect_branch(project, branch)
+    if current_branch == "main":
+        print("ERROR")
+        print("- refusing close on branch main")
+        return 2
+    if not path.is_file():
+        return exit_missing_state(path)
+    target_path = resolve_state_path(root=str(project), branch=into)
+    if not target_path.is_file():
+        print("ERROR")
+        print(f"- target branch state not found: {target_path}")
+        return 2
+    try:
+        state = read_state(path)
+    except StateFileError as exc:
+        return exit_on_bad_file(exc)
+    if state.get("status") == "empty" or "schema_version" not in state:
+        print("NO_LIVE_STATE")
+        return 2
+    state["execution_status"] = "closed"
+    state["active_operation"] = None
+    mode = state.get("current_mode")
+    status = state.get("execution_status")
+    current_chk = state.get("coherence_checklist")
+    state["coherence_checklist"] = checklist_for(mode, status, current_chk)
+    errors = validate_state(state)
+    if errors:
+        print("REFUSED")
+        for item in errors:
+            print(f"- {item}")
+        return 2
+    closed_at = utc_now()
+    intent = state.get("cycle_intent")
+    write_state(state, path)
+    append_history(
+        path,
+        close_history_record(
+            project,
+            current_branch,
+            intent if isinstance(intent, str) else None,
+            text,
+            into,
+            closed_at,
+        ),
+        root=root,
+    )
+    append_history(
+        target_path,
+        branch_closed_notify_record(
+            project,
+            current_branch,
+            intent if isinstance(intent, str) else None,
+            text,
+            into,
+        ),
+        root=root,
+    )
+    archived_state, archived_hist = archive_branch_state(path, project)
+    print("CLOSED")
+    print(f"branch: {current_branch}")
+    print(f"into: {into}")
+    print(f"archived_state: {archived_state}")
+    if archived_hist is not None:
+        print(f"archived_history: {archived_hist}")
+    return 0
+
+
+def cmd_rename(
+    old_branch: str,
+    new_branch: str,
+    root: str | Path | None = None,
+) -> int:
+    """Rename per-branch state files atomically."""
+    if not old_branch.strip() or not new_branch.strip():
+        print("ERROR")
+        print("- old and new branch names are required")
+        return 2
+    project = Path(root) if root else Path.cwd()
+    old_path = resolve_state_path(root=str(project), branch=old_branch)
+    new_path = resolve_state_path(root=str(project), branch=new_branch)
+    if not old_path.is_file():
+        print("ERROR")
+        print(f"- source state not found: {old_path}")
+        return 2
+    if new_path.is_file():
+        print("ERROR")
+        print("- target state already exists")
+        return 2
+    old_history = history_path_for_state(old_path)
+    new_history = history_path_for_state(new_path)
+    new_path.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(old_path, new_path)
+    if old_history.is_file():
+        os.replace(old_history, new_history)
+    append_history(
+        new_path,
+        rename_history_record(
+            project,
+            old_branch,
+            new_branch,
+            actor=detect_actor(project),
+        ),
+        root=root,
+    )
+    print("RENAMED")
+    print(f"from: {old_branch}")
+    print(f"to: {new_branch}")
+    print(f"state: {new_path}")
+    return 0
+
+
 def cmd_move(
     path: Path,
     mode: str,
@@ -518,6 +783,9 @@ def cmd_move(
     report: str | None = None,
     tests: str | None = None,
 ) -> int:
+    refused = refuse_archived_path(path)
+    if refused is not None:
+        return refused
     """Same transition checks as the reference ``cmd_move``, including invariant 5.
 
     ``reason`` is stored in ``movement_trigger.reason``. A legacy ``note`` on
@@ -596,6 +864,10 @@ def cmd_show(
     wo: str | None = None,
     root: str | Path | None = None,
 ) -> int:
+    if not history:
+        refused = refuse_archived_path(path)
+        if refused is not None:
+            return refused
     if history:
         try:
             rows = read_history(path, wo, root=root)
