@@ -6,7 +6,7 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ### Added
 
-- Per-branch Engineering State: `.jes/state/<branch>.json` and matching `.history.jsonl`, with URL-encoded branch names (`cursor/foo` → `cursor%2Ffoo.json`). Git auto-detection; detached HEAD → `detached-<short-sha>`; non-git → `default`; override via `--branch` or `JES_BRANCH`. `jes state migrate` copies legacy `engineering_state.json` and `history.jsonl` into the current branch files (legacy left on disk). Read fallback uses legacy files until migrate or a branch-local write. Cursor runtime scripts and `state_tool.py` use the same resolution.
+- Per-branch Engineering State: `.jes/state/<branch>.json` and matching `.history.jsonl`, with URL-encoded branch names (`cursor/foo` → `cursor%2Ffoo.json`). Git auto-detection; detached HEAD → `detached-<short-sha>` (set `JES_BRANCH` in CI); non-git → `default`; override via `--branch` or `JES_BRANCH`. `jes state migrate` is the only path from legacy `engineering_state.json` / `history.jsonl` (no read fallback). Missing branch file exits 2 with a hint to `jes state new` or `migrate`. Cursor runtime scripts and `state_tool.py` use the same resolution.
 
 ### Notes
 

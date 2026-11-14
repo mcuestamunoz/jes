@@ -64,13 +64,13 @@ Pin **v1.4.0** (`"1.4"` / `1.4.0`, install `git+https://github.com/mcuestamunoz/
 
 **Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
-**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), each git branch gets its own snapshot: `.jes/state/<branch>.json` (branch name URL-encoded, e.g. `main.json` or `cursor%2Ffeature.json`). Non-git checkouts use `default.json`. Pin CI with `JES_BRANCH` or `jes --branch`. Legacy `.jes/state/engineering_state.json` is still read until `jes state migrate`. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` resolve the path from the current directory. Create the file with an explicit mode (no keyword guess):
+**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), each git branch gets its own snapshot: `.jes/state/<branch>.json` (branch name URL-encoded, e.g. `main.json` or `cursor%2Ffeature.json`). Non-git checkouts use `default.json`. Upgrading from `.jes/state/engineering_state.json` is explicit: `jes state migrate` (reads do not use the legacy file). The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` resolve the path from the current directory. Create the file with an explicit mode (no keyword guess):
 
 ```bash
 jes state new --mode Explore
 ```
 
-**Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, the per-branch state path for the current git branch (`.jes/state/<branch>.json`, or `JES_BRANCH` in CI), and the Work Order template if you use one. Do not paste Core text into that file.
+**Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, the per-branch state path for the current git branch (`.jes/state/<branch>.json`), and the Work Order template if you use one. In CI the checkout is often detached: set `JES_BRANCH` to the branch under test (GitHub Actions: `JES_BRANCH: ${{ github.head_ref || github.ref_name }}`) and the same value in the `AGENTS.md` blurb if agents run there. Do not paste Core text into that file.
 
 **Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
 
@@ -81,7 +81,14 @@ pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Default path: `.jes/state/<branch>.json` from git (or `default.json` / `JES_BRANCH` / `--branch`). `--state` selects another file. `jes state migrate` copies the legacy single-file layout into the current branch. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+Default path: `.jes/state/<branch>.json` from git (or `default.json` / `JES_BRANCH` / `--branch`). `--state` selects another file. Missing file exits 2 with a hint to run `jes state new` or `jes state migrate`. `jes state migrate` is the only command that reads legacy `engineering_state.json`. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+
+**CI / detached HEAD:** git checkout in CI is usually detached. Set `JES_BRANCH` (or pass `jes --branch`) so state resolves to the PR branch, not `detached-<sha>`:
+
+```yaml
+env:
+  JES_BRANCH: ${{ github.head_ref || github.ref_name }}
+```
 
 **Validation entry points:** `jes check` and `jes state validate` call `jes.check.check_path`, which reads the file, prints `VALID` / `INVALID` / `ERROR`, and sets the exit code. **Pure check logic:** `jes.check.validate_state` (schema first, then invariants). **Schema:** a single file, [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json) (package data beside `jes.check`).
 

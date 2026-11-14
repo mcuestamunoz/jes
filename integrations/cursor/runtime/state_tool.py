@@ -36,12 +36,12 @@ from jes.state import (  # noqa: E402
     initial_state,
     normalize_movement_trigger,
     read_state,
-    read_path_for_state,
     render_hud,
     resolve_state_path,
     should_show_hud,
     write_state,
 )
+from jes.branch import exit_missing_state  # noqa: E402
 from jes.check import check_path  # noqa: E402
 
 # Jes-internal. Scenarios write this repository's state file, not the cwd.
@@ -52,8 +52,10 @@ EMPTY_NOTE = empty_state()
 
 
 def load_state() -> dict:
+    if not STATE_PATH.is_file():
+        raise SystemExit(exit_missing_state(STATE_PATH))
     try:
-        return read_state(read_path_for_state(STATE_PATH, ROOT))
+        return read_state(STATE_PATH)
     except StateFileError as exc:
         print("ERROR")
         print(f"- {exc.message}")

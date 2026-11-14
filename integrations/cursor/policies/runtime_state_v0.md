@@ -10,7 +10,7 @@ Portable commands, for any repository, are in the `jes` package:
 - `jes state show`
 - `jes state validate` (same function as `jes check`)
 
-They read `.jes/state/<branch>.json` in the current directory (git branch, or `JES_BRANCH` / `--branch`; non-git `default.json`), or `--state` / `--root`. Legacy `engineering_state.json` is read until `jes state migrate`.
+They read `.jes/state/<branch>.json` in the current directory (git branch, or `JES_BRANCH` / `--branch`; non-git `default.json`), or `--state` / `--root`. CI must set `JES_BRANCH` on detached checkouts. Legacy `engineering_state.json` is imported only via `jes state migrate`.
 
 `jes state new` and `jes state move` append a pointer line to `.jes/state/<branch>.history.jsonl`. The file is versioned with the project and is not git-ignored. It helps an engineer or an agent find a refactor, a review, or a document. It is never the source of truth: the code, contracts, Work Orders, and git win if they disagree. `jes state show --history` lists it. `--wo <id>` filters by Work Order id.
 

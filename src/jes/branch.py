@@ -4,11 +4,25 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 from urllib.parse import quote, unquote
 
 # Legacy single-file layout (v1.4.0 and earlier).
 LEGACY_STATE_NAME = "engineering_state.json"
 LEGACY_HISTORY_NAME = "history.jsonl"
+
+MISSING_STATE_HINT = (
+    "run `jes state new --mode <Mode>` or `jes state migrate` "
+    "if upgrading from engineering_state.json"
+)
+
+
+def exit_missing_state(path: Path) -> int:
+    """Print a standard missing-file error. Commands exit 2."""
+    print("ERROR")
+    print(f"- state file not found: {path}")
+    print(f"- {MISSING_STATE_HINT}")
+    return 2
 
 
 def branch_encode(branch: str) -> str:

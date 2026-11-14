@@ -2,7 +2,7 @@
 
 The project is the current directory, or ``--root``. The state file is
 ``.jes/state/<branch>.json`` there (git branch, or ``JES_BRANCH`` / ``--branch``),
-or ``--state``. Legacy ``engineering_state.json`` is read until ``jes state migrate``.
+or ``--state``. Legacy ``engineering_state.json`` is imported only via ``jes state migrate``.
 This module does not use its own file path to find a repository.
 
 The mode is always an argument. There is no English keyword list here.
@@ -23,6 +23,7 @@ from jes.branch import (
     LEGACY_STATE_NAME,
     branch_encode,
     detect_branch,
+    exit_missing_state,
 )
 from jes.check import SCHEMA_PATH, check_path, validate_state
 
@@ -73,17 +74,6 @@ def legacy_state_path(root: Path) -> Path:
 
 def legacy_history_path(root: Path) -> Path:
     return root / ".jes" / "state" / LEGACY_HISTORY_NAME
-
-
-def read_path_for_state(canonical: Path, root: Path | None = None) -> Path:
-    """Path to read: per-branch file, or legacy single-file fallback when present."""
-    if canonical.is_file():
-        return canonical
-    project = Path(root) if root else project_root(canonical, None)
-    legacy = legacy_state_path(project)
-    if legacy.is_file() and canonical != legacy:
-        return legacy
-    return canonical
 
 
 def project_root(state_file: Path, root: str | Path | None = None) -> Path:
@@ -342,15 +332,6 @@ def history_record(
     }
 
 
-def resolve_history_path(canonical_state: Path, root: str | Path | None = None) -> Path:
-    """History index for reads/writes aligned with the state file in use."""
-    read_target = read_path_for_state(canonical_state, root)
-    project = Path(root) if root else project_root(canonical_state, root)
-    if read_target.name == LEGACY_STATE_NAME:
-        return legacy_history_path(project)
-    return history_path_for_state(canonical_state)
-
-
 def append_history(canonical_state: Path, record: dict, root: str | Path | None = None) -> None:
     """Append one JSON line. Existing lines are never rewritten or deleted."""
     path = history_path_for_state(canonical_state)
@@ -364,7 +345,7 @@ def read_history(
     wo: str | None = None,
     root: str | Path | None = None,
 ) -> list[dict]:
-    path = resolve_history_path(canonical_state, root)
+    path = history_path_for_state(canonical_state)
     if not path.is_file():
         return []
     rows: list[dict] = []
@@ -433,12 +414,11 @@ def cmd_new(
     tests: str | None = None,
 ) -> int:
     project = project_root(path, root)
-    read_from = read_path_for_state(path, root)
     try:
-        previous = read_state(read_from) if read_from.exists() else empty_state()
+        previous = read_state(path) if path.exists() else empty_state()
     except StateFileError as exc:
         return exit_on_bad_file(exc)
-    if read_from.exists() and is_live(previous):
+    if path.exists() and is_live(previous):
         print("ERROR")
         print("- a live cycle already exists")
         return 2
@@ -488,12 +468,11 @@ def cmd_interpret(
         print(f"- invalid mode: {mode}")
         return 2
     text = message.strip()
-    read_from = read_path_for_state(path, root)
     try:
-        existing = read_state(read_from)
+        existing = read_state(path) if path.exists() else empty_state()
     except StateFileError as exc:
         return exit_on_bad_file(exc)
-    if read_from.exists() and is_live(existing) and existing.get("cycle_intent"):
+    if path.exists() and is_live(existing) and existing.get("cycle_intent"):
         if existing["cycle_intent"].strip().lower() == text.lower():
             print("RESTORE")
             if should_show_hud(existing):
@@ -544,12 +523,13 @@ def cmd_move(
     ``reason`` is stored in ``movement_trigger.reason``. A legacy ``note`` on
     disk is a read alias and is not written back.
     """
-    read_from = read_path_for_state(path, root)
+    if not path.is_file():
+        return exit_missing_state(path)
     try:
-        state = read_state(read_from)
+        state = read_state(path)
     except StateFileError as exc:
         return exit_on_bad_file(exc)
-    if not read_from.exists() or state.get("status") == "empty" or "schema_version" not in state:
+    if state.get("status") == "empty" or "schema_version" not in state:
         print("NO_LIVE_STATE")
         return 2
     # Invariant 5: a move requires a typed trigger.
@@ -585,7 +565,7 @@ def cmd_move(
         for item in errors:
             print(f"- {item}")
         return 2
-    from_mode = read_state(read_from).get("current_mode")
+    from_mode = read_state(path).get("current_mode")
     write_state(state, path)
     project = project_root(path, root)
     append_history(
@@ -628,9 +608,10 @@ def cmd_show(
         for row in rows:
             print(json.dumps(row, ensure_ascii=False))
         return 0
-    read_from = read_path_for_state(path, root)
+    if not path.is_file():
+        return exit_missing_state(path)
     try:
-        state = read_state(read_from)
+        state = read_state(path)
     except StateFileError as exc:
         return exit_on_bad_file(exc)
     if should_show_hud(state, force=force_hud):

@@ -17,7 +17,6 @@ from jes.state import (
     legacy_history_path,
     legacy_state_path,
     history_path_for_state,
-    read_path_for_state,
     resolve_state_path,
 )
 
@@ -97,7 +96,7 @@ class PerBranchStateTests(unittest.TestCase):
         key = detect_branch(self.root)
         self.assertEqual(key, f"detached-{head}")
 
-    def test_legacy_read_fallback_and_migrate(self) -> None:
+    def test_legacy_requires_migrate_before_read(self) -> None:
         legacy = legacy_state_path(self.root)
         legacy.parent.mkdir(parents=True)
         doc = {
@@ -123,12 +122,12 @@ class PerBranchStateTests(unittest.TestCase):
 
         canonical = resolve_state_path(root=str(self.root), branch="main")
         self.assertFalse(canonical.is_file())
-        self.assertEqual(read_path_for_state(canonical, self.root), legacy)
 
         buf = io.StringIO()
         with redirect_stdout(buf):
-            self.assertEqual(main(["check"]), 0)
-        self.assertIn("VALID", buf.getvalue())
+            self.assertEqual(main(["check"]), 2)
+        self.assertIn("state file not found", buf.getvalue())
+        self.assertIn("jes state migrate", buf.getvalue())
 
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["state", "migrate"]), 0)
@@ -137,6 +136,11 @@ class PerBranchStateTests(unittest.TestCase):
         self.assertTrue(branch_hist.is_file())
         self.assertIn(line.strip(), branch_hist.read_text())
         self.assertTrue(legacy.is_file())
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(main(["check"]), 0)
+        self.assertIn("VALID", buf.getvalue())
 
     def test_non_git_uses_default_key(self) -> None:
         plain = tempfile.TemporaryDirectory()
