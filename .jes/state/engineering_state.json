@@ -6,7 +6,7 @@
   "current_mode": "Build",
   "movement_trigger": {
     "type": "objective",
-    "note": "Engineer requested Implement of approved plan"
+    "reason": "Engineer requested Implement of approved plan"
   },
   "relevant_workflow_phases": [
     "Intent",

@@ -50,6 +50,23 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def normalize_movement_trigger(state: dict) -> dict:
+    """Store movement_trigger.reason, the field named in docs/02.6_ENGINEERING_STATE.md.
+
+    movement_trigger.note is a read alias for files written before that name.
+    It is copied to reason when reason is absent, then dropped. Saves never write note.
+    """
+    trigger = state.get("movement_trigger")
+    if not isinstance(trigger, dict) or "note" not in trigger:
+        return state
+    trigger = dict(trigger)
+    note = trigger.pop("note")
+    if "reason" not in trigger and isinstance(note, str) and note:
+        trigger["reason"] = note
+    state["movement_trigger"] = trigger
+    return state
+
+
 def load_state() -> dict:
     if not STATE_PATH.exists():
         return dict(EMPTY_NOTE)
@@ -57,11 +74,11 @@ def load_state() -> dict:
     # Compat with placeholder file from repo bootstrap.
     if data.get("status") == "empty" or "schema_version" not in data:
         return dict(EMPTY_NOTE)
-    return data
+    return normalize_movement_trigger(data)
 
 
 def save_state(state: dict) -> None:
-    state = dict(state)
+    state = normalize_movement_trigger(dict(state))
     state["updated_at"] = utc_now()
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -123,6 +140,15 @@ def validate_basic(state: dict) -> list[str]:
             "clarification",
         }:
             errors.append(f"invalid movement_trigger.type: {trigger.get('type')}")
+        else:
+            extra = sorted(set(trigger) - {"type", "reason"})
+            if extra:
+                errors.append(
+                    "movement_trigger only allows type and reason; "
+                    f"unknown: {', '.join(extra)}"
+                )
+            if "reason" in trigger and not isinstance(trigger["reason"], str):
+                errors.append("movement_trigger.reason must be a string")
     # active_operation may be null or an Available Operation id during execution.
     return errors
 
@@ -296,6 +322,7 @@ def cmd_persist(args: argparse.Namespace) -> int:
         state = json.loads(Path(args.file).read_text(encoding="utf-8"))
     else:
         state = json.loads(sys.stdin.read())
+    state = normalize_movement_trigger(state)
     errors = validate_basic(state)
     if errors:
         print("INVALID")
@@ -318,7 +345,11 @@ def cmd_clear(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    state = load_state() if not args.file else json.loads(Path(args.file).read_text(encoding="utf-8"))
+    if args.file:
+        state = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    else:
+        state = load_state()
+    state = normalize_movement_trigger(dict(state))
     errors = validate_basic(state)
     if errors:
         print("INVALID")
@@ -355,10 +386,11 @@ def cmd_move(args: argparse.Namespace) -> int:
         return 2
 
     state["current_mode"] = args.mode
-    state["movement_trigger"] = {
-        "type": args.trigger,
-        "note": args.note or None,
-    }
+    # Contract field is movement_trigger.reason. Never persist note.
+    trigger = {"type": args.trigger}
+    if args.reason:
+        trigger["reason"] = args.reason
+    state["movement_trigger"] = trigger
     if args.intent:
         state["cycle_intent"] = args.intent.strip()
     if args.mode in {"Build", "Validate"}:
@@ -415,7 +447,12 @@ def build_parser() -> argparse.ArgumentParser:
     m = sub.add_parser("move", help="Lifecycle mode movement with typed trigger")
     m.add_argument("--mode", required=True, choices=sorted(MODES))
     m.add_argument("--trigger", required=True, choices=sorted(TRIGGER_TYPES))
-    m.add_argument("--note")
+    m.add_argument(
+        "--reason",
+        "--note",
+        dest="reason",
+        help="Text stored in movement_trigger.reason. --note is a flag alias; the JSON field is reason.",
+    )
     m.add_argument("--intent", help="Optional Cycle Intent update on movement")
     m.set_defaults(func=cmd_move)
 
