@@ -4,15 +4,21 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+## v1.5.0 — 2026-11-14
+
+### Breaking changes
+
+- **Per-branch Engineering State (adopters):** live state is `.jes/state/<branch>.json` with matching `.history.jsonl` (URL-encoded branch names). `jes check` / `jes state` no longer read legacy `.jes/state/engineering_state.json`; use `jes state migrate` once to copy legacy state and history into the current branch files. Detached HEAD resolves to `detached-<short-sha>` unless you pass `--branch` or set **`JES_BRANCH`** (required in CI). Missing branch file exits 2. Cursor runtime scripts and `state_tool.py` use the same resolution.
+
 ### Added
 
-- Per-branch Engineering State: `.jes/state/<branch>.json` and matching `.history.jsonl`, with URL-encoded branch names (`cursor/foo` → `cursor%2Ffoo.json`). Git auto-detection; detached HEAD → `detached-<short-sha>` (set `JES_BRANCH` in CI); non-git → `default`; override via `--branch` or `JES_BRANCH`. `jes state migrate` is the only path from legacy `engineering_state.json` / `history.jsonl` (no read fallback). Missing branch file exits 2 with a hint to `jes state new` or `migrate`. Cursor runtime scripts and `state_tool.py` use the same resolution.
+- `jes state migrate` — copy legacy `engineering_state.json` and `history.jsonl` into the current branch files without deleting the legacy files.
 
 ### Notes
 
 - **Docs:** root `README.md` — adoption friction from Jarvis first use: venv/`pip install --user` PATH, `python -m jes` unsupported, `AGENTS.md` template (per-branch `.jes/state/<branch>.json`, `JES_BRANCH` in CI), `jes state interpret` (`--mode`, `--message`, `--no-persist`, RESTORE/CONFLICT), and `authority_gates` refusal on `jes state move` (no CLI clear path; Engineer edits the branch state file).
 - Document Engineer decision (2026-11-14): invariant 3 stays strict in `jes check` / `jes state move` with no minimum-cycle acceptance field; recorded in `validation/FIELD_NOTES.md`. Core `docs/02.6` unchanged.
-- Recommended install pin remains **@v1.4.0** until the next tag; per-branch state is on **main** only until released.
+- Recommended install pin: **@v1.5.0**.
 
 ## v1.4.0 — 2026-11-14
 
