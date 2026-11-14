@@ -57,10 +57,10 @@ Each document owns its facts. This list does not restate them.
 engineering:
   methodology:
     name: JES
-    version: "1.3"
+    version: "1.4.0"
 ```
 
-`"1.3"` is the latest git tag of this methodology (`v1.3`). The number `1.4.0` in [`pyproject.toml`](pyproject.toml) is the unreleased package that adds `jes check`. That tag does not exist yet. Do not pin `1.4.0` until `v1.4.0` is on the remote. `v2.0` stays reserved for a second integration.
+Pin **v1.4.0** (`"1.4"` / `1.4.0`). That tag is the current release. It includes `jes check` and `jes state`. `v1.3` remains the first Cursor implementation validation and does not include those commands. `v2.0` stays reserved for a second integration.
 
 **Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), the state file is `.jes/state/engineering_state.json` in that project. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` read that JSON path from the current directory. Create the file with an explicit mode (no keyword guess):
 
@@ -72,14 +72,14 @@ jes state new --mode Explore
 
 **Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
 
-**Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file. After the `v1.4.0` tag exists:
+**Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file.
 
 ```bash
 pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
 jes check
 ```
 
-Until that tag exists, install a checkout that contains the package (`pip install -e .` from this repository, or `pip install "git+https://github.com/mcuestamunoz/jes@<commit>"`). The `v1.3` tag does not include the command. Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
+Default path: `.jes/state/engineering_state.json` in the current directory. `--state` selects another file. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. One function does the check: `jes.check.validate_state`. One schema: [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json).
 
 ### Start a cycle, and close it
 
@@ -114,12 +114,10 @@ A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`
 
 ## Version
 
-Current tagged release: **v1.3** — First Incremental Implementation Validation  
+Current release: **v1.4.0** — optional `jes check` and `jes state`  
 Status: Core in **maintenance mode**; first Cursor end-to-end validation complete without Core changes
 
-Unreleased package version in `pyproject.toml`: **1.4.0** for the optional `jes check` command. The `v1.4.0` tag is not created yet.
-
-Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → **`v1.3` Implementation validation**  
+Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → **`v1.4.0` Optional state commands**  
 (`v2.0` reserved for multi-integration portability.)
 
 Constitutional Core rule: `validation/CORE_MAINTENANCE.md`  
