@@ -19,7 +19,7 @@ import importlib.util
 from state_tool import normalize_movement_trigger, validate_state
 
 ROOT = Path(__file__).resolve().parents[3]
-STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
+from state_tool import STATE_PATH  # noqa: E402
 ARTIFACTS_DIR = ROOT / ".jes" / "artifacts"
 EXECUTION_PLAN = ARTIFACTS_DIR / "execution_plan.md"
 TARGET_DOC = ROOT / "integrations" / "cursor" / "policies" / "operation_selection_v0.md"

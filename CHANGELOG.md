@@ -4,10 +4,14 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+### Added
+
+- Per-branch Engineering State: `.jes/state/<branch>.json` and matching `.history.jsonl`, with URL-encoded branch names (`cursor/foo` → `cursor%2Ffoo.json`). Git auto-detection; detached HEAD → `detached-<short-sha>`; non-git → `default`; override via `--branch` or `JES_BRANCH`. `jes state migrate` copies legacy `engineering_state.json` and `history.jsonl` into the current branch files (legacy left on disk). Read fallback uses legacy files until migrate or a branch-local write. Cursor runtime scripts and `state_tool.py` use the same resolution.
+
 ### Notes
 
 - Document Engineer decision (2026-11-14): invariant 3 stays strict in `jes check` / `jes state move` with no minimum-cycle acceptance field; recorded in `validation/FIELD_NOTES.md`. Core `docs/02.6` unchanged.
-- Recommended install pin remains **@v1.4.0**; package behaviour on **main** matches that tag. **Docs:** root `README.md` and Cursor `RUNTIME.md` / `policies/runtime_state_v0.md` now match `src/jes/` on validation entry points (`check_path` vs `validate_state`), atomic `write_state` + history ordering, legacy `movement_trigger.note` on `show` vs `check`, `git_commit` when `git rev-parse HEAD` fails, Python ≥3.11, and the `jes state` optional-flag table — text for the next release, not a version bump on main.
+- Recommended install pin remains **@v1.4.0** until the next tag; per-branch state is on **main** only until released.
 
 ## v1.4.0 — 2026-11-14
 

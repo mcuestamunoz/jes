@@ -17,7 +17,15 @@ from pathlib import Path
 
 from jes.check import check_path
 from jes.cli import main
-from jes.state import cmd_validate
+from jes.state import cmd_validate, history_path_for_state, resolve_state_path
+
+
+def _state_file() -> Path:
+    return resolve_state_path()
+
+
+def _history_file() -> Path:
+    return history_path_for_state(_state_file())
 
 
 def _jes_root() -> Path:
@@ -46,7 +54,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         with redirect_stdout(buf):
             rc = main(["state", "new", "--mode", "Explore"])
         self.assertEqual(rc, 0)
-        path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        path = _state_file()
         self.assertTrue(path.is_file())
         saved = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(saved["current_mode"], "Explore")
@@ -76,7 +84,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("CREATE_PERSISTED", buf.getvalue())
         saved = json.loads(
-            (Path.cwd() / ".jes" / "state" / "engineering_state.json").read_text(encoding="utf-8")
+            _state_file().read_text(encoding="utf-8")
         )
         # "explanation" and "planner" contain "plan". The package must not guess Plan.
         self.assertEqual(saved["current_mode"], "Explore")
@@ -111,7 +119,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
             )
         self.assertEqual(rc, 0)
         saved = json.loads(
-            (Path.cwd() / ".jes" / "state" / "engineering_state.json").read_text(encoding="utf-8")
+            _state_file().read_text(encoding="utf-8")
         )
         self.assertEqual(
             saved["movement_trigger"],
@@ -121,7 +129,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertIn("MOVED", buf.getvalue())
 
     def test_move_refuses_build_while_questions_remain(self) -> None:
-        path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        path = _state_file()
         path.parent.mkdir(parents=True)
         document = {
             "schema_version": "1.0",
@@ -149,7 +157,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertIn("invariant 3:", buf.getvalue())
         saved = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(saved["current_mode"], "Plan")
-        self.assertFalse((Path.cwd() / ".jes" / "state" / "history.jsonl").exists())
+        self.assertFalse(_history_file().exists())
 
     def test_show_prints_the_hud(self) -> None:
         main(["state", "new", "--mode", "Design", "--intent", "Compare two shapes"])
@@ -164,7 +172,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
 
     def test_validate_is_jes_check(self) -> None:
         main(["state", "new", "--mode", "Explore", "--intent", "Look around", "--scope", "docs"])
-        path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        path = _state_file()
         buf_a = io.StringIO()
         buf_b = io.StringIO()
         with redirect_stdout(buf_a):
@@ -184,13 +192,13 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         with redirect_stdout(buf):
             rc = main(["state", "new", "--mode", "Model", "--root", str(other)])
         self.assertEqual(rc, 0)
-        written = other / ".jes" / "state" / "engineering_state.json"
+        written = resolve_state_path(root=str(other))
         self.assertTrue(written.is_file())
         saved = json.loads(written.read_text(encoding="utf-8"))
         self.assertEqual(saved["current_mode"], "Model")
 
     def test_history_is_append_only_and_holds_pointers(self) -> None:
-        history = Path.cwd() / ".jes" / "state" / "history.jsonl"
+        history = _history_file()
         history.parent.mkdir(parents=True)
         first = '{"timestamp":"2020-01-01T00:00:00+00:00","from_mode":null,"to_mode":"Explore","wo_id":"WO-OLD","reason":null,"git_commit":null,"artifacts":{"contract":null,"report":null,"tests":null}}\n'
         second = first.replace("WO-OLD", "WO-KEEP")
@@ -284,7 +292,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
 
     def test_corrupt_state_and_history_exit_2(self) -> None:
-        path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
+        path = _state_file()
         path.parent.mkdir(parents=True)
         path.write_text("{not json", encoding="utf-8")
         for argv in (
@@ -300,7 +308,7 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
             self.assertIn("ERROR", buf.getvalue())
             self.assertIn("not JSON", buf.getvalue())
 
-        history = path.parent / "history.jsonl"
+        history = _history_file()
         history.write_text('{"wo_id":"WO-1"}\nthis is not json\n', encoding="utf-8")
         path.write_text("{}", encoding="utf-8")
         buf = io.StringIO()
@@ -315,8 +323,8 @@ class StateCommandsFromAnotherRepo(unittest.TestCase):
                 main(["state", "new", "--mode", "Explore", "--intent", "Start", "--scope", "docs"]),
                 0,
             )
-        state_path = Path.cwd() / ".jes" / "state" / "engineering_state.json"
-        history = state_path.parent / "history.jsonl"
+        state_path = _state_file()
+        history = _history_file()
         before_state = state_path.read_text(encoding="utf-8")
         before_history = history.read_text(encoding="utf-8")
         with unittest.mock.patch("jes.state.os.replace", side_effect=OSError("disk")):

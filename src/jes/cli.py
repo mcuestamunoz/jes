@@ -11,7 +11,17 @@ import argparse
 from pathlib import Path
 
 from jes.check import check_path
-from jes.state import MODES, TRIGGER_TYPES, cmd_interpret, cmd_move, cmd_new, cmd_show, cmd_validate, resolve_state_path
+from jes.state import (
+    MODES,
+    TRIGGER_TYPES,
+    cmd_interpret,
+    cmd_migrate,
+    cmd_move,
+    cmd_new,
+    cmd_show,
+    cmd_validate,
+    resolve_state_path,
+)
 
 
 def _add_pointer_args(parser: argparse.ArgumentParser) -> None:
@@ -26,16 +36,24 @@ def _add_path_args(parser: argparse.ArgumentParser) -> None:
         "--state",
         default=None,
         help=(
-            "Path to engineering_state.json. "
-            "Default: .jes/state/engineering_state.json under --root or the current directory."
+            "Path to the Engineering State JSON file. "
+            "Default: .jes/state/<branch>.json under --root or the current directory."
         ),
     )
     parser.add_argument(
         "--root",
         default=None,
         help=(
-            "Project directory for .jes/state/history.jsonl and the default state file. "
+            "Project directory for per-branch .jes/state/ files. "
             "Default: the current directory. --state still selects the state file when set."
+        ),
+    )
+    parser.add_argument(
+        "--branch",
+        default=None,
+        help=(
+            "Git branch name for the default state file (before auto-detection). "
+            "Same as the JES_BRANCH environment variable; the flag wins when both are set."
         ),
     )
 
@@ -98,14 +116,27 @@ def _build_parser() -> argparse.ArgumentParser:
 
     validate = state_sub.add_parser("validate", help="Same check as jes check")
     _add_path_args(validate)
+
+    migrate = state_sub.add_parser(
+        "migrate",
+        help="Copy legacy engineering_state.json (+ history) into the current branch files.",
+    )
+    migrate.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite an existing per-branch state or history file.",
+    )
+    _add_path_args(migrate)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    path = resolve_state_path(getattr(args, "state", None), getattr(args, "root", None))
+    branch = getattr(args, "branch", None)
+    path = resolve_state_path(getattr(args, "state", None), getattr(args, "root", None), branch)
+    root = getattr(args, "root", None)
     if args.command == "check":
-        return check_path(path)
+        return check_path(path, root=root)
     if args.command == "state":
         if args.state_command == "new":
             return cmd_new(
@@ -126,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
                 path,
                 scope=args.scope,
                 persist=not args.no_persist,
+                root=root,
             )
         if args.state_command == "move":
             return cmd_move(
@@ -149,7 +181,9 @@ def main(argv: list[str] | None = None) -> int:
                 root=args.root,
             )
         if args.state_command == "validate":
-            return cmd_validate(path)
+            return cmd_validate(path, root=root)
+        if args.state_command == "migrate":
+            return cmd_migrate(path, root=root, force=args.force)
     print("ERROR")
     print("- unknown command")
     return 2

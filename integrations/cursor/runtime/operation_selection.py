@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
+from state_tool import STATE_PATH  # noqa: E402
 AVAILABLE_PATH = Path(__file__).resolve().parent / "available_operations.json"
 
 _SRC = ROOT / "src"

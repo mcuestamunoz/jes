@@ -51,7 +51,7 @@ Interpretation
     v
 Session Memory (live Engineering State)
     |
-    +-- optional persist -----> .jes/state/engineering_state.json
+    +-- optional persist -----> .jes/state/<branch>.json
     |
     v
 Operation Selection (Core contract; Cursor declares Available Operations)
@@ -79,11 +79,13 @@ jes state validate     # same function as jes check
 
 `jes.check.validate_state` is the pure check (schema first, then invariants). The schema is `src/jes/engineering_state.schema.json` (package data, one copy). `jes check`, `jes state validate`, and `cmd_validate` all call `check_path`, which uses `validate_state` on the JSON as stored; they do not rewrite the file. A file that still has only legacy `movement_trigger.note` is **invalid** for those commands until a writer persists `reason`. `jes state show` uses `read_state`, which copies `note` into `reason` in memory for output only and never writes `note` on save. Writers (`write_state`, `cmd_move`) copy `note` into `reason` and store only `reason`. `--note` on `jes state move` is a flag alias for that reason text.
 
-**Atomic state writes:** `write_state` (`src/jes/state.py`) writes to a temp file in the state directory, flushes and `fsync`s it, then `os.replace`s onto `engineering_state.json`. Callers append `history.jsonl` only after `write_state` returns successfully, so a failed replace leaves the previous state and history unchanged.
+**Per-branch state:** default path `.jes/state/<branch>.json` plus `<branch>.history.jsonl` (URL-encoded branch name). `git branch --show-current`, else `detached-<short-sha>`, else `default`; override `--branch` / `JES_BRANCH`. Legacy `engineering_state.json` + `history.jsonl` are read until `jes state migrate`; migrate copies into the branch files without deleting legacy.
+
+**Atomic state writes:** `write_state` (`src/jes/state.py`) writes to a temp file in the state directory, flushes and `fsync`s it, then `os.replace`s onto the branch state file. Callers append branch `history.jsonl` only after `write_state` returns successfully, so a failed replace leaves the previous state and history unchanged.
 
 `jes check` and `jes state` are optional. No rule requires them. Exit codes: 0 valid, 1 invalid (the error list), 2 a refused move, a missing or unreadable file, or a bad invocation.
 
-`jes state new` and `jes state move` append one JSON line to `.jes/state/history.jsonl` in the project. Lines are only added. Nothing rewrites or deletes an older line. Each line points at a time, the modes, a Work Order id, `movement_trigger.reason`, the current git commit (`null` when `git rev-parse HEAD` fails — not a git repository, or a repository with no commits yet), and artifact paths (contract, report, tests) when those paths are known. It does not copy file contents. The file is part of the project git history. It is not listed in `.gitignore`. It is an index for finding refactors, deep reviews, and detailed documentation. It is never the source of truth. The code, contracts, Work Orders, and git win when they disagree with it. `jes state show --history` prints the lines. `--wo <id>` filters them.
+`jes state new` and `jes state move` append one JSON line to the branch's `.jes/state/<branch>.history.jsonl`. Lines are only added. Nothing rewrites or deletes an older line. Each line points at a time, the modes, a Work Order id, `movement_trigger.reason`, the current git commit (`null` when `git rev-parse HEAD` fails — not a git repository, or a repository with no commits yet), and artifact paths (contract, report, tests) when those paths are known. It does not copy file contents. The file is part of the project git history. It is not listed in `.gitignore`. It is an index for finding refactors, deep reviews, and detailed documentation. It is never the source of truth. The code, contracts, Work Orders, and git win when they disagree with it. `jes state show --history` prints the lines. `--wo <id>` filters them.
 
 `runtime/state_tool.py` is a jes-internal reference for `validation/scenario_*.md`. It still defaults to this repository's state file and still contains `infer_initial_mode`. That heuristic is not installed into other repositories. Operation scripts (`research.py`, `plan.py`, `implement.py`, and the rest) stay in this directory for the same reason.
 
@@ -95,7 +97,7 @@ Artifacts:
 - `runtime/state_tool.py` (scenario runner only)
 - `policies/runtime_state_v0.md`
 - `../../validation/scenario_001.md` … `scenario_003.md`
-- project snapshot: `../../.jes/state/engineering_state.json`
+- project snapshot: `../../.jes/state/<branch>.json` (legacy `engineering_state.json` until migrate)
 
 `state_tool.py` does not select or run an operation. Selection and the operations below are separate scripts. `commands/` and `prompts/` are reserved and empty.
 

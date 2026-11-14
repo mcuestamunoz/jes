@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
+from state_tool import STATE_PATH  # noqa: E402
 ARTIFACTS_DIR = ROOT / ".jes" / "artifacts"
 DOCS_DIR = ROOT / "docs"
 INTEGRATIONS_DIR = ROOT / "integrations"
