@@ -67,27 +67,30 @@ State Update + Workflow Closure Check
 
 ## Runtime v0 (current materialization)
 
-`runtime/state_tool.py` does this and nothing further:
+Portable state commands are installed with the `jes` package. They use the current directory (or `--root` / `--state`). They do not use `Path(__file__).parents[3]`. `--mode` is required. There is no English keyword list in the package.
 
 ```text
-User Message
-  -> Interpretation (`interpret`, keyword heuristic `infer_initial_mode`)
-  -> Engineering State
-  -> Persist / Restore
-  -> `validate` (the file on disk against `engineering_state.schema.json`)
-  -> Lifecycle `move` (typed `movement_trigger`; refuses while `authority_gates` is non-empty)
-  -> HUD (`hud`, `show`)
+jes state new --mode <Mode>
+jes state interpret --message "..." --mode <Mode>
+jes state move --mode <Mode> --trigger <type> [--reason text]
+jes state show
+jes state validate     # same function as jes check
 ```
 
-`validate_state` is the only state check. `cmd_validate` does not rewrite the file and does not turn legacy `movement_trigger.note` into `reason`. A file that still has `note` is invalid. Writers (`save_state`, `persist`, `move`) copy `note` into `reason` and store only `reason`.
+`validate_state` is `jes.check.validate_state`, the only state check. The schema is `src/jes/engineering_state.schema.json` (package data, one copy). `jes check`, `jes state validate`, and the in-repo `cmd_validate` all call `check_path`. They do not rewrite the file and do not turn legacy `movement_trigger.note` into `reason`. A file that still has `note` is invalid. Writers copy `note` into `reason` and store only `reason`. `--note` on `jes state move` is a flag alias for that reason text.
 
-Commands: `interpret`, `show`, `persist`, `clear`, `validate`, `hud`, `move`.
+`jes check` and `jes state` are optional. No rule requires them. Exit codes: 0 valid, 1 invalid (the error list), 2 a refused move, a missing or unreadable file, or a bad invocation.
+
+`jes state new` and `jes state move` append one JSON line to `.jes/state/history.jsonl` in the project. Lines are only added. Nothing rewrites or deletes an older line. Each line points at a time, the modes, a Work Order id, `movement_trigger.reason`, the current git commit (null when the directory is not a git checkout), and artifact paths (contract, report, tests) when those paths are known. It does not copy file contents. The file is part of the project git history. It is not listed in `.gitignore`. It is an index for finding refactors, deep reviews, and detailed documentation. It is never the source of truth. The code, contracts, Work Orders, and git win when they disagree with it. `jes state show --history` prints the lines. `--wo <id>` filters them.
+
+`runtime/state_tool.py` is a jes-internal reference for `validation/scenario_*.md`. It still defaults to this repository's state file and still contains `infer_initial_mode`. That heuristic is not installed into other repositories. Operation scripts (`research.py`, `plan.py`, `implement.py`, and the rest) stay in this directory for the same reason.
 
 Artifacts:
 
-- `runtime/state_tool.py`
-- `runtime/engineering_state.schema.json`
-- `runtime/requirements.txt` (`jsonschema[format]`, so `updated_at` is checked as a date-time)
+- `src/jes/state.py` (`jes state`)
+- `src/jes/check.py` (`validate_state`, `check_path`)
+- `src/jes/engineering_state.schema.json` (the only schema; `runtime/requirements.txt` installs the package)
+- `runtime/state_tool.py` (scenario runner only)
 - `policies/runtime_state_v0.md`
 - `../../validation/scenario_001.md` … `scenario_003.md`
 - project snapshot: `../../.jes/state/engineering_state.json`
@@ -239,7 +242,9 @@ Rule:
 
 ## Initial mode inference
 
-`state_tool.py` `infer_initial_mode` looks only at keywords in the Cycle Intent text. It does not read the repository and it does not read approved decisions. `Explore` is the fallback when no keyword matches. `create_state` adds the open question `scope not yet bounded` when scope is omitted. It does not set `blocked` or `awaiting_approval` on its own.
+`jes state interpret` and `jes state new` take `--mode` and do not read the message for a mode. They work in any repository.
+
+`state_tool.py` `infer_initial_mode` is the jes-internal scenario heuristic. It looks for English substrings. `explanation` contains `plan`, so that word is classified as Plan. The package does not call it. The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still asks Interpretation to use repository context and approved decisions. Neither the package nor the scenario script does that. The gap is recorded in `../../validation/FIELD_NOTES.md` (2026-11-14).
 
 The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still asks Interpretation to use repository context and approved decisions, and to stop when the mode is unsafe. The script does not do that. The gap is recorded in `../../validation/FIELD_NOTES.md` (2026-11-14).
 
@@ -247,7 +252,7 @@ The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still
 
 ## Mode movement during conversation
 
-`state_tool.py` `cmd_move` is the movement the code performs:
+`jes state move` (`src/jes/state.py` `cmd_move`) is the movement the package performs. The scenario script calls that function:
 
 - requires `movement_trigger.type` in the schema enum,
 - stores optional text in `movement_trigger.reason` (`--note` is a flag alias; the field is `reason`),
@@ -255,9 +260,9 @@ The lifecycle contract in `../../docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` still
 - sets `coherence_checklist` on Build and Validate, and clears it on other modes,
 - moves `interpreting` to `active`.
 
-It does not check open questions, coherence between `current_mode` and `active_operation`, or closure artifacts. It does not ask for confirmation. It will move to any mode in the schema.
+Before it writes, it runs `validate_state`. A move that would break invariants 2, 3, 7, 8, or 9 is refused and the file is left unchanged. It does not ask for confirmation.
 
-`../../docs/02.6_ENGINEERING_STATE.md` still requires those checks (`update_mode`, invariants 2, 3, 7, and 9). The script does not enforce them. Same field note as above.
+The minimum-cycle exception in invariant 3 has no field, so a Build move is refused while `open_questions` is non-empty. Invariant 9's "satisfied artifacts" half is not checked. Details are in `src/jes/check.py` and `../../validation/FIELD_NOTES.md` (2026-11-14).
 
 ---
 

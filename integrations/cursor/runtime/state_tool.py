@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
-"""JES Cursor Runtime v0 — Engineering State create / load / save / HUD / move.
+"""JES-internal reference for this repository's scenarios.
 
-`validate_state` is the only state check. It applies `engineering_state.schema.json`.
-Core contracts: docs/02.6, docs/02.7, integrations/cursor/RUNTIME.md
+Portable commands live in the ``jes`` package (``jes state``, ``jes check``).
+They read the current directory. This file is not installed into other repos.
+
+The keyword lists in ``looks_like_cycle_intent`` and ``infer_initial_mode``
+exist only so ``validation/scenario_*.md`` can run without ``--mode``.
+``STATE_PATH`` points at this repository on purpose (``parents[3]``).
+
+``validate_state`` is ``jes.check.validate_state``. Move, save, and the HUD
+call ``jes.state``.
 """
 
 from __future__ import annotations
@@ -10,83 +17,49 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
-import jsonschema
+# Checkout layout: the package is src/jes. An installed package is used as-is.
+_SRC = Path(__file__).resolve().parents[3] / "src"
+if (_SRC / "jes" / "check.py").is_file():
+    _src_text = str(_SRC)
+    if _src_text not in sys.path:
+        sys.path.insert(0, _src_text)
 
+from jes.check import SCHEMA_PATH, validate_state  # noqa: E402
+from jes.state import (  # noqa: E402
+    MODES,
+    TRIGGER_TYPES,
+    StateFileError,
+    cmd_move as package_move,
+    empty_state,
+    initial_state,
+    normalize_movement_trigger,
+    read_state,
+    render_hud,
+    should_show_hud,
+    write_state,
+)
+from jes.check import check_path  # noqa: E402
+
+# Jes-internal. Scenarios write this repository's state file, not the cwd.
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
-SCHEMA_PATH = Path(__file__).resolve().parent / "engineering_state.schema.json"
 
-EMPTY_NOTE = {
-    "schema_version": "1.0",
-    "cycle_intent": None,
-    "scope": None,
-    "execution_status": "idle",
-    "current_mode": None,
-    "movement_trigger": None,
-    "relevant_workflow_phases": [],
-    "applicable_rules": [],
-    "required_artifacts": [],
-    "open_questions": [],
-    "active_operation": None,
-    "authority_gates": [],
-    "coherence_checklist": None,
-    "updated_at": None,
-}
-
-MODES = {
-    "Explore",
-    "Model",
-    "Design",
-    "Decide",
-    "Plan",
-    "Build",
-    "Validate",
-    "Evolve",
-}
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-
-
-def normalize_movement_trigger(state: dict) -> dict:
-    """Store movement_trigger.reason, the field named in docs/02.6_ENGINEERING_STATE.md.
-
-    movement_trigger.note is a read alias for files written before that name.
-    It is copied to reason when reason is absent, then dropped. Saves never write note.
-    """
-    trigger = state.get("movement_trigger")
-    if not isinstance(trigger, dict) or "note" not in trigger:
-        return state
-    trigger = dict(trigger)
-    note = trigger.pop("note")
-    if "reason" not in trigger and isinstance(note, str) and note:
-        trigger["reason"] = note
-    state["movement_trigger"] = trigger
-    return state
+EMPTY_NOTE = empty_state()
 
 
 def load_state() -> dict:
-    if not STATE_PATH.exists():
-        return dict(EMPTY_NOTE)
-    data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-    # Compat with placeholder file from repo bootstrap.
-    if data.get("status") == "empty" or "schema_version" not in data:
-        return dict(EMPTY_NOTE)
-    return normalize_movement_trigger(data)
+    try:
+        return read_state(STATE_PATH)
+    except StateFileError as exc:
+        print("ERROR")
+        print(f"- {exc.message}")
+        raise SystemExit(2) from exc
 
 
 def save_state(state: dict) -> None:
-    state = normalize_movement_trigger(dict(state))
-    state["updated_at"] = utc_now()
-    errors = validate_state(state)
-    if errors:
-        raise SystemExit("INVALID\n" + "\n".join(f"- {e}" for e in errors))
-    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_state(state, STATE_PATH)
 
 
 def is_live(state: dict) -> bool:
@@ -95,22 +68,8 @@ def is_live(state: dict) -> bool:
     )
 
 
-def validate_state(state: dict) -> list[str]:
-    """Check `state` against `engineering_state.schema.json`.
-
-    Does not rewrite the document. Callers that accept legacy `movement_trigger.note`
-    must run `normalize_movement_trigger` before this if they are saving.
-    `cmd_validate` does not normalize: the file on disk must already match the schema.
-    """
-    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    validator = jsonschema.Draft202012Validator(
-        schema, format_checker=jsonschema.FormatChecker()
-    )
-    return sorted(err.message for err in validator.iter_errors(state))
-
-
 def looks_like_cycle_intent(text: str) -> bool:
-    """Heuristic used by Runtime v0 Interpretation (deterministic, no LLM)."""
+    """Jes-internal keyword heuristic for the scenario scripts. Not in the package."""
     t = text.strip().lower()
     if len(t) < 12:
         return False
@@ -127,7 +86,6 @@ def looks_like_cycle_intent(text: str) -> bool:
     }
     if t in casual:
         return False
-    # Explicit cycle signals or engineering verbs with enough substance.
     signals = [
         "explain",
         "analyze",
@@ -150,15 +108,17 @@ def looks_like_cycle_intent(text: str) -> bool:
 
 
 def infer_initial_mode(cycle_intent: str) -> str:
+    """Jes-internal substring heuristic. ``explanation`` contains ``plan``.
+
+    The package does not call this. Pass ``--mode`` to ``jes state interpret``.
+    """
     t = cycle_intent.strip().lower()
     if any(k in t for k in ("review", "validate", "check")):
         return "Validate"
-    # Implement before Plan: "Implement the approved Execution Plan..." is Build.
     if t.startswith("implement") or any(
         k in t for k in ("execute the plan", "apply the plan", "execute plan", "apply plan")
     ):
         return "Build"
-    # Plan before generic Build: "Plan the implementation..." must not become Build.
     if any(k in t for k in ("plan", "break down", "tasks", "execution plan")):
         return "Plan"
     if any(k in t for k in ("implement", "fix", "add ", "create code")):
@@ -174,57 +134,11 @@ def infer_initial_mode(cycle_intent: str) -> str:
 
 def create_state(cycle_intent: str, scope: str | None, mode: str | None) -> dict:
     chosen_mode = mode or infer_initial_mode(cycle_intent)
-    if chosen_mode not in MODES:
-        raise SystemExit(f"invalid mode: {chosen_mode}")
-    coherence = ["code", "tests", "docs", "contracts", "workflow"] if chosen_mode in {
-        "Build",
-        "Validate",
-    } else None
-    return {
-        "schema_version": "1.0",
-        "cycle_intent": cycle_intent.strip(),
-        "scope": scope,
-        "execution_status": "interpreting",
-        "current_mode": chosen_mode,
-        "movement_trigger": None,
-        "relevant_workflow_phases": [],
-        "applicable_rules": [],
-        "required_artifacts": [],
-        "open_questions": [] if scope else ["scope not yet bounded"],
-        "active_operation": None,
-        "authority_gates": [],
-        "coherence_checklist": coherence,
-        "updated_at": utc_now(),
-    }
-
-
-def render_hud(state: dict) -> str:
-    oq = state.get("open_questions") or []
-    lines = [
-        "────────────────────────────",
-        "Cycle",
-        str(state.get("cycle_intent") or "(none)"),
-        "",
-        "Mode",
-        str(state.get("current_mode") or "(none)"),
-        "",
-        "Status",
-        str(state.get("execution_status") or "(none)"),
-        "",
-        "Open Questions",
-        str(len(oq)),
-        "────────────────────────────",
-    ]
-    return "\n".join(lines)
-
-
-def should_show_hud(state: dict, force: bool = False) -> bool:
-    if force:
-        return True
-    return state.get("execution_status") in {"blocked", "awaiting_approval"}
+    return initial_state(cycle_intent, scope, chosen_mode)
 
 
 def cmd_interpret(args: argparse.Namespace) -> int:
+    """Scenario interpreter. Uses the keyword lists above, then the package writer."""
     message = args.message.strip()
     if not looks_like_cycle_intent(message):
         print("NO_CYCLE")
@@ -233,7 +147,6 @@ def cmd_interpret(args: argparse.Namespace) -> int:
 
     existing = load_state()
     if is_live(existing) and existing.get("cycle_intent"):
-        # Same intent => restore; different => report conflict for Engineer.
         if existing["cycle_intent"].strip().lower() == message.lower():
             print("RESTORE")
             print(render_hud(existing) if should_show_hud(existing, force=True) else "hud: hidden")
@@ -291,91 +204,49 @@ def cmd_persist(args: argparse.Namespace) -> int:
 
 
 def cmd_clear(args: argparse.Namespace) -> int:
-    state = dict(EMPTY_NOTE)
-    state["updated_at"] = utc_now()
+    state = empty_state()
     if args.status in {"closed", "cancelled", "idle"}:
         state["execution_status"] = args.status
-    save_state(state)
-    print(f"CLEARED -> {state['execution_status']}")
-    return 0
-
-
-def cmd_validate(args: argparse.Namespace) -> int:
-    """Report whether the file matches the schema. Does not rewrite it."""
-    path = Path(args.file) if args.file else STATE_PATH
-    if not path.exists():
-        print("INVALID")
-        print(f"- no state file: {path}")
-        return 1
-    state = json.loads(path.read_text(encoding="utf-8"))
-    errors = validate_state(state)
-    if errors:
-        print("INVALID")
-        for e in errors:
-            print(f"- {e}")
-        return 1
-    print("VALID")
-    return 0
-
-
-def cmd_hud(args: argparse.Namespace) -> int:
-    state = load_state()
-    print(render_hud(state))
-    return 0
-
-
-TRIGGER_TYPES = {"evidence", "decision", "constraint", "objective", "clarification"}
-
-
-def cmd_move(args: argparse.Namespace) -> int:
-    """Lifecycle mode movement with typed trigger (02.6 transition rules)."""
-    state = load_state()
-    if state.get("status") == "empty" or "schema_version" not in state:
-        print("NO_LIVE_STATE")
-        return 2
-    if args.trigger not in TRIGGER_TYPES:
-        print(f"INVALID_TRIGGER: {args.trigger}")
-        return 1
-    if args.mode not in MODES:
-        print(f"invalid mode: {args.mode}")
-        return 1
-    if state.get("authority_gates"):
-        print("REFUSED: authority_gates pending")
-        return 2
-
-    state["current_mode"] = args.mode
-    # Contract field is movement_trigger.reason. Never persist note.
-    trigger = {"type": args.trigger}
-    if args.reason:
-        trigger["reason"] = args.reason
-    state["movement_trigger"] = trigger
-    if args.intent:
-        state["cycle_intent"] = args.intent.strip()
-    if args.mode in {"Build", "Validate"}:
-        state["coherence_checklist"] = state.get("coherence_checklist") or [
+    if args.status == "closed":
+        state["coherence_checklist"] = [
             "code",
             "tests",
             "docs",
             "contracts",
             "workflow",
         ]
-    else:
-        state["coherence_checklist"] = None
-    if state.get("execution_status") == "interpreting":
-        state["execution_status"] = "active"
     save_state(state)
-    print("MOVED")
-    print(f"current_mode: {state['current_mode']}")
-    print(f"movement_trigger: {state['movement_trigger']}")
-    print(json.dumps(state, indent=2, ensure_ascii=False))
+    print(f"CLEARED -> {state['execution_status']}")
     return 0
 
 
+def cmd_validate(args: argparse.Namespace) -> int:
+    path = Path(args.file) if args.file else STATE_PATH
+    return check_path(path)
+
+
+def cmd_hud(args: argparse.Namespace) -> int:
+    print(render_hud(load_state()))
+    return 0
+
+
+def cmd_move(args: argparse.Namespace) -> int:
+    return package_move(
+        STATE_PATH,
+        args.mode,
+        args.trigger,
+        reason=args.reason,
+        intent=args.intent,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="JES Cursor Runtime v0 state tool")
+    p = argparse.ArgumentParser(
+        description="Jes-internal scenario runner. Portable commands are `jes state`."
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    i = sub.add_parser("interpret", help="Create/restore state from a user message")
+    i = sub.add_parser("interpret", help="Scenario interpreter with the English keyword heuristic")
     i.add_argument("--message", required=True)
     i.add_argument("--scope")
     i.add_argument("--mode")
@@ -395,7 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--status", default="idle", choices=["idle", "closed", "cancelled"])
     c.set_defaults(func=cmd_clear)
 
-    v = sub.add_parser("validate", help="Validate the state file against engineering_state.schema.json")
+    v = sub.add_parser("validate", help="Same check as jes check, on this repo's state file by default")
     v.add_argument("--file")
     v.set_defaults(func=cmd_validate)
 

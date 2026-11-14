@@ -9,20 +9,25 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 - `integrations/agent_sdk/` scaffold (v0): `FOUNDATION.md`, `OPERATING_MODEL.md`, WO template
 - Field Note 2026-11-01 justifying orchestrator integration (P9); Cursor remains the validated IDE path
 - HARD RULE `integrations/agent_sdk/rules/git_promotion_v0.md`: one branch `jes-bot/<WO-id>-<slug>` → PR → Engineer ★ merge → `main`; bot never merges/tags/deploys
-- `integrations/cursor/runtime/requirements.txt`: `jsonschema[format]`, required by `validate_state`
+- `integrations/cursor/runtime/requirements.txt`: installs the optional `jes` package declared in `pyproject.toml`
 
 ### Changed
 
-- `state_tool.py` `validate_state` is the only Engineering State check. `cmd_validate` applies `engineering_state.schema.json` to the file on disk and does not rewrite it. `validate_basic` is gone.
-- `active_operation` in that schema is the operation set named under "Operation definitions" in `docs/08_ENGINEERING_OPERATIONS.md` (08 itself was not edited).
+- `state_tool.py` `validate_state` is `jes.check.validate_state`. `cmd_validate` and `jes check` call `check_path`. `validate_basic` is gone.
+- `active_operation` in `src/jes/engineering_state.schema.json` is the operation set named under "Operation definitions" in `docs/08_ENGINEERING_OPERATIONS.md` (08 itself was not edited). The schema file lives only in the package.
+- Optional commands `jes check` and `jes state` (package version 1.4.0, tag not created). They read `.jes/state/engineering_state.json` from the current directory (`--state` / `--root` override). `jes state new` and `jes state interpret` require `--mode` and do not use an English keyword list. `jes state validate` is `jes check`. `jes state move` uses the same checks as before, including invariant 5 and `movement_trigger.reason` (`--note` is a read/flag alias). Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation. No rule requires the commands.
+- `integrations/cursor/runtime/state_tool.py` remains a jes-internal scenario runner (keyword `interpret`, this repo's state path). Operation scripts in that directory are reference implementations and are not part of the installed package.
+- `jes state new` and `jes state move` append one pointer line to `.jes/state/history.jsonl`. The file is versioned (not git-ignored) and is not a source of truth. `jes state show --history` lists it, with optional `--wo`.
 - Cursor runtime docs (`RUNTIME.md`, `policies/runtime_state_v0.md`, `policies/operation_selection_v0.md`, integration README and operating model) now describe the scripts that exist. Empty `commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/` are marked reserved.
-- Empty root files in `rules/`, `workflows/`, `prompts/`, and `templates/` point at the document that owns that topic. They do not add rules or workflows.
+- 14 reserved files under `rules/`, `workflows/`, `prompts/`, and `templates/` point at the document that owns that topic. They do not add rules or workflows. 5 directories under `integrations/cursor/` (`commands/`, `prompts/`, `rules/`, `skills/`, `subagents/`) stay empty.
 - Version dates on `SYSTEM_DEFINITION.md`, `docs/03_WORKFLOW.md`, `docs/04_ROLES.md`, and `docs/05_RULES.md` follow their November text (PR #7). The version number stays 2026.2.
+- Root `README.md` now tells a new project how to read JES, pin `v1.3` until the `v1.4.0` tag exists, keep `.jes/state/engineering_state.json`, and close a cycle. It states the limits: no shipped `AGENTS.md`, no blank state template, no CI workflow file, and the Agent SDK runtime is not in this repository.
 
 ### Notes
 
-- No Core contract changes (`docs/02.5`, `02.6`, `02.7`, `08`, `09` untouched). No installable checker yet. Project-owned `.jes/bot/orders/` is documented for consumers (e.g. Jarvis), not created under JES Core `.jes/`.
-- Open limits of the reference runtime: `validation/FIELD_NOTES.md`, heading 2026-11-14. `rules/documentation_rules.md` still says the project writes the check script.
+- No Core contract changes (`docs/02.5`, `02.6`, `02.7`, `08`, `09` untouched). Project-owned `.jes/bot/orders/` is documented for consumers (e.g. Jarvis), not created under JES Core `.jes/`.
+- `jes check` is optional. `rules/documentation_rules.md` still says the project writes the check script. Proposed install pin, after merge: tag `v1.4.0`. The tag is not created in this change.
+- Open limits of the reference runtime: `validation/FIELD_NOTES.md`, heading 2026-11-14.
 
 ## v1.3 — 2026-08-05
 

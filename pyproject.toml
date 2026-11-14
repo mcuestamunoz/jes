@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jes"
+version = "1.4.0"
+description = "Optional checker for a JES Engineering State file. Not required by any JES rule."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema[format]>=4.18",
+]
+
+[project.scripts]
+jes = "jes.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+jes = ["engineering_state.schema.json"]

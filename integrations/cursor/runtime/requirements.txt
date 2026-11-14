@@ -1,3 +1,3 @@
-# state_tool.validate_state applies engineering_state.schema.json.
-# The format extra turns on the schema's date-time check (updated_at).
-jsonschema[format]>=4.18
+# One dependency declaration: pyproject.toml at the repository root.
+# Path is relative to this file.
+-e ../../..

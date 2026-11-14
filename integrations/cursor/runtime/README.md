@@ -1,10 +1,12 @@
 # Cursor Runtime v0 tools
 
-Minimal Runtime materialization for JES inside Cursor.
+Jes-internal reference scripts for this repository. They are not installed into other projects.
+
+Portable state commands are `jes state` and `jes check` in `src/jes`. `state_tool.py` keeps an English keyword heuristic so `validation/scenario_*.md` can run. The operation scripts below (`research.py` through `implement.py`) stay here as reference implementations of those scenarios.
 
 ## Contents
 
-- `state_tool.py` — create / restore / persist / validate / HUD / move. `validate_state` applies `engineering_state.schema.json` and is the only state check.
+- `state_tool.py` — jes-internal scenario runner. Keyword `interpret` stays here. Move, save, and validate call `src/jes`.
 - `operation_selection.py` — Operation Selection v0
 - `research.py` — Research v0 (Understanding)
 - `review.py` — Review v0 (Evidence)
@@ -13,7 +15,7 @@ Minimal Runtime materialization for JES inside Cursor.
 - `plan.py` — Plan v0 (Execution Plan)
 - `implement.py` — Implement v0 (Change; first mutation)
 - `available_operations.json` — Cursor-declared Available Operations
-- `engineering_state.schema.json` — JSON schema for Engineering State snapshots
+- `src/jes/engineering_state.schema.json` — the only JSON schema for Engineering State snapshots
 
 ## Scope
 
@@ -86,9 +88,9 @@ Mutates **only** what the Execution Plan authorizes within scope. Never Core con
 pip install -r integrations/cursor/runtime/requirements.txt
 ```
 
-`jsonschema[format]` is required. Without the format extra, `updated_at` is not checked as a date-time.
+That installs the `jes` package from the repository root (`pyproject.toml`). `jsonschema[format]` comes from there, so `updated_at` is checked as a date-time. `jes check` is the optional command; this file's scripts are the in-repo Cursor materialization.
 
 ## Validation
 
 See `../../../validation/scenario_001.md` … `scenario_010.md` and `../../../validation/MATRIX.md`.
-Unit tests: `test_state_tool.py`, `test_operation_selection.py`.
+Unit tests: `test_state_tool.py`, `test_operation_selection.py`, `../../../tests/test_check.py`, and `../../../tests/test_state_commands.py`.
