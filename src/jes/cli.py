@@ -11,13 +11,16 @@ import argparse
 from pathlib import Path
 
 from jes.check import check_path
+from jes.gate import cmd_gate_clear, cmd_gate_list
 from jes.state import (
     MODES,
     TRIGGER_TYPES,
+    cmd_close,
     cmd_interpret,
     cmd_migrate,
     cmd_move,
     cmd_new,
+    cmd_rename,
     cmd_show,
     cmd_validate,
     resolve_state_path,
@@ -68,6 +71,15 @@ def _build_parser() -> argparse.ArgumentParser:
     check = sub.add_parser("check", help="Check an Engineering State file")
     _add_path_args(check)
 
+    gate = sub.add_parser("gate", help="List or clear authority_gates on the current branch")
+    gate_sub = gate.add_subparsers(dest="gate_command", required=True)
+    gate_list = gate_sub.add_parser("list", help="Show authority_gates for the current branch")
+    _add_path_args(gate_list)
+    gate_clear = gate_sub.add_parser("clear", help="Remove one authority gate with audit history")
+    gate_clear.add_argument("gate", help="Exact gate string to remove")
+    gate_clear.add_argument("--reason", required=True, help="Audit reason for clearing the gate")
+    _add_path_args(gate_clear)
+
     state = sub.add_parser("state", help="Create, move, and read Engineering State")
     state_sub = state.add_subparsers(dest="state_command", required=True)
 
@@ -105,6 +117,20 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_pointer_args(move)
     _add_path_args(move)
 
+    close = state_sub.add_parser("close", help="Close the branch cycle and archive its state files")
+    close.add_argument("--reason", required=True, help="Why this cycle is closed")
+    close.add_argument(
+        "--into",
+        default="main",
+        help="Target branch that receives a history notification (default: main)",
+    )
+    _add_path_args(close)
+
+    rename = state_sub.add_parser("rename", help="Rename per-branch state files when a git branch is renamed")
+    rename.add_argument("old_branch", help="Previous git branch name")
+    rename.add_argument("new_branch", help="New git branch name")
+    _add_path_args(rename)
+
     show = state_sub.add_parser("show", help="Print the HUD and the state JSON")
     show.add_argument(
         "--history",
@@ -137,6 +163,11 @@ def main(argv: list[str] | None = None) -> int:
     root = getattr(args, "root", None)
     if args.command == "check":
         return check_path(path, root=root)
+    if args.command == "gate":
+        if args.gate_command == "list":
+            return cmd_gate_list(path, root=root)
+        if args.gate_command == "clear":
+            return cmd_gate_clear(path, args.gate, args.reason, root=root)
     if args.command == "state":
         if args.state_command == "new":
             return cmd_new(
@@ -172,6 +203,16 @@ def main(argv: list[str] | None = None) -> int:
                 report=args.report,
                 tests=args.tests,
             )
+        if args.state_command == "close":
+            return cmd_close(
+                path,
+                args.reason,
+                into=args.into,
+                root=root,
+                branch=branch,
+            )
+        if args.state_command == "rename":
+            return cmd_rename(args.old_branch, args.new_branch, root=root)
         if args.state_command == "show":
             return cmd_show(
                 path,

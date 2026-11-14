@@ -57,10 +57,10 @@ Each document owns its facts. This list does not restate them.
 engineering:
   methodology:
     name: JES
-    version: "1.5.0"
+    version: "1.6.0"
 ```
 
-Pin **v1.5.0** (`"1.5"` / `1.5.0`, install `git+https://github.com/mcuestamunoz/jes@v1.5.0`). That tag is the current release and the recommended pin on **main**. **v1.5.0** adds per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
+Pin **v1.6.0** (`"1.6"` / `1.6.0`, install `git+https://github.com/mcuestamunoz/jes@v1.6.0`). That tag is the current release and the recommended pin on **main**. **v1.6.0** adds cycle close/archive, gate list/clear, state rename, and orphan warnings on `jes check`. **v1.5.0** added per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
 
 **Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
@@ -69,7 +69,7 @@ Pin **v1.5.0** (`"1.5"` / `1.5.0`, install `git+https://github.com/mcuestamunoz/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install "git+https://github.com/mcuestamunoz/jes@v1.5.0"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.6.0"
 ```
 
 If you use `pip install --user`, executables land in `~/.local/bin`; that directory must be on your PATH or the shell will not find `jes`. The package declares only the `jes` entry point (`pyproject.toml`); **`python -m jes` is not supported** (there is no `jes.__main__`).
@@ -85,7 +85,7 @@ jes state new --mode Explore
 **Template paragraph for `AGENTS.md` (paste and adjust):**
 
 ```markdown
-This project uses JES (version pinned in methodology notes). Read the JES README adoption list before changing engineering state. Live cycle state is `.jes/state/<branch>.json` for the current git branch (set `JES_BRANCH` in CI). Start or resume a cycle with `jes state interpret --mode <Mode> --message "..."`; add `--no-persist` to preview without writing. If `jes state move` exits 2 with `REFUSED: authority_gates pending`, stop: do not force the move and do not edit the state JSON — report each gate string to the Engineer. After the Engineer clears `authority_gates` in that branch state file, retry the move with `jes state move --mode ... --trigger <type> [--reason text]`. Run `jes check` when your workflow requires it.
+This project uses JES (version pinned in methodology notes). Read the JES README adoption list before changing engineering state. Live cycle state is `.jes/state/<branch>.json` for the current git branch (set `JES_BRANCH` in CI). Start or resume a cycle with `jes state interpret --mode <Mode> --message "..."`; add `--no-persist` to preview without writing. If `jes state move` exits 2 with `REFUSED: authority_gates pending`, stop: do not force the move and do not edit the state JSON — report each gate string to the Engineer. After the Engineer clears each gate with `jes gate clear <gate> --reason "..."` (or clears the list in the file when no CLI is used), retry the move with `jes state move --mode ... --trigger <type> [--reason text]`. Run `jes check` when your workflow requires it.
 ```
 
 **Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
@@ -93,7 +93,7 @@ This project uses JES (version pinned in methodology notes). Read the JES README
 **Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file.
 
 ```bash
-pip install "git+https://github.com/mcuestamunoz/jes@v1.5.0"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.6.0"
 jes check
 ```
 
@@ -131,6 +131,10 @@ jes state interpret --message "Explain how the planner works." --mode Explore
 jes state move --mode Plan --trigger objective --reason "Scope is bounded"
 jes state show
 jes state validate
+jes state close --reason "PR merged" --into main
+jes state rename feature/old feature/new
+jes gate list
+jes gate clear "Engineer merge" --reason "Approved after review"
 ```
 
 #### `jes state interpret` (`--mode` and `--message`)
@@ -166,7 +170,13 @@ Exit code is **2** (refusal, not an invalid schema).
 
 **Agent:** stop; do not use undocumented flags; do not edit the branch state JSON to clear gates; report each pending gate string to the Engineer and wait.
 
-**Clearing gates with the current CLI:** there is **no** `jes state` subcommand or flag that clears `authority_gates`. A refused `jes state move` cannot express Engineer acceptance. The Engineer clears gates by updating the current branch file `.jes/state/<branch>.json` (typically setting `authority_gates` to `[]` or removing resolved entries). The agent may then retry `jes state move`. `jes check` also rejects `execution_status: closed` while gates remain (invariant 9).
+**Clearing gates with the CLI:** `jes gate list` prints pending gates. `jes gate clear <gate> --reason "..."` removes exactly one gate, appends auditable history, and refuses unknown gates or clears that would break invariants (exit **2**). The Engineer may still edit `.jes/state/<branch>.json` when workflow requires it. `jes check` rejects `execution_status: closed` while gates remain (invariant 9).
+
+**Closing a branch cycle:** `jes state close --reason "..." [--into main]` marks the branch cycle `closed`, appends history on the branch and on the target branch (default `main`), and atomically moves live files to `.jes/state/archive/` as `<branch>.<UTC-compact>.json` and matching `.history.jsonl` (so the same git branch name can close again). Closure validates and checks archive paths before any write, and rolls back if archiving fails. Refuses on `main`, when the target state file is missing, or when closure would break invariants. Archived files are not read as live.
+
+**Renaming git branches:** `jes state rename <old> <new>` moves the matching state and history files atomically when the git branch is renamed. Refuses when the target state or history file already exists.
+
+**Orphan state:** when git is available, `jes check` prints `WARNING: orphan state file ...` for a live `.jes/state/<branch>.json` whose branch no longer exists locally or on `origin` (exit **0** unless other problems).
 
 `jes state validate` is the same check as `jes check` (both use `check_path`).
 
@@ -194,10 +204,10 @@ A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`
 
 ## Version
 
-Current release: **v1.5.0** — per-branch Engineering State (`jes state migrate` from legacy layout)  
+Current release: **v1.6.0** — cycle close/archive, gate clear, state rename, orphan warnings on `jes check`  
 Status: Core in **maintenance mode**; first Cursor end-to-end validation complete without Core changes
 
-Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → **`v1.5.0` Per-branch state**  
+Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → `v1.5.0` Per-branch state → **`v1.6.0` Lifecycle operations**  
 (`v2.0` reserved for multi-integration portability.)
 
 Constitutional Core rule: `validation/CORE_MAINTENANCE.md`  

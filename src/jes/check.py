@@ -122,11 +122,52 @@ def validate_state(state: dict) -> list[str]:
     return invariant_errors(state)
 
 
+def orphan_state_warnings(project_root: Path) -> list[str]:
+    """Warn when a live state file has no matching local or remote git branch."""
+    from jes.branch import (
+        branch_decode,
+        branch_exists_in_git,
+        is_git_work_tree,
+        live_state_json_files,
+    )
+
+    if not is_git_work_tree(project_root):
+        return []
+    warnings: list[str] = []
+    for state_path in live_state_json_files(project_root):
+        branch = branch_decode(state_path.stem)
+        if branch in {"default", "main"}:
+            if branch == "main" and branch_exists_in_git(project_root, "main"):
+                continue
+            if branch == "default":
+                continue
+        if branch.startswith("detached-"):
+            continue
+        if branch_exists_in_git(project_root, branch):
+            continue
+        warnings.append(
+            "WARNING: orphan state file "
+            f"{state_path.name} — git branch {branch!r} not found locally or on origin"
+        )
+    return warnings
+
+
 def check_path(path: Path, root: Path | str | None = None) -> int:
     """Return 0 valid, 1 invalid, 2 missing file or unreadable JSON."""
     from jes.branch import exit_missing_state
+    from jes.state import project_root
+
+    if root:
+        project = Path(root)
+    elif path.is_file():
+        project = project_root(path, None)
+    else:
+        project = Path.cwd()
+    orphan_lines = orphan_state_warnings(project)
 
     if not path.is_file():
+        for line in orphan_lines:
+            print(line)
         return exit_missing_state(path)
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -143,6 +184,10 @@ def check_path(path: Path, root: Path | str | None = None) -> int:
         print("INVALID")
         for item in errors:
             print(f"- {item}")
+        for line in orphan_lines:
+            print(line)
         return 1
     print("VALID")
+    for line in orphan_lines:
+        print(line)
     return 0

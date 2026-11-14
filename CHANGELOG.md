@@ -4,7 +4,30 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+## v1.6.0 — 2026-11-14
+
+### Added
+
+- `jes state close --reason "..." [--into main]` — close the current branch cycle, append auditable history on the branch and on the target branch (default `main`), and atomically move live `.json` / `.history.jsonl` into `.jes/state/archive/` as `<branch>.<UTC-compact>.json` and matching `.history.jsonl` (reused branch names can close again). Validates and checks archive destinations before writing; rolls back on archive failure. Refuses on `main`, when the target branch state file is missing, or when invariants forbid `closed`.
+- `jes state rename <old> <new>` — atomically rename per-branch state and history files when a git branch is renamed. Refuses when the target state or target history file already exists.
+- `jes gate list` — print `authority_gates` for the current branch state file.
+- `jes gate clear <gate> --reason "..."` — remove one gate with auditable history (timestamp, reason, actor when available). Refuses unknown gates and moves that would break invariants.
+- `jes check` — prints an unambiguous `WARNING: orphan state file ...` when a live per-branch state file has no matching local or remote git branch (skipped in non-git trees; warnings do not change the exit code).
+
+### Changed
+
+- `README.md` documents the new commands, `jes gate clear` as the supported way to clear gates before `jes state move`, and archive layout under `.jes/state/archive/`.
+- Archived state paths are refused as live by `jes state` and `jes gate` readers.
+
+### Requirements
+
+- **Python:** >= 3.11 (`pyproject.toml` `requires-python`; consumers on 3.10 failed to install).
+
 ## v1.5.0 — 2026-11-14
+
+### Requirements
+
+- **Python:** >= 3.11 (`pyproject.toml` `requires-python`; consumers on 3.10 failed to install).
 
 ### Breaking changes
 
