@@ -15,4 +15,45 @@ jobs:
       - name: Install package
         run: pip install -e .
       - name: Run tests
-        run: python -m unittest discover -s tests -v
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -v
+          PYTHONPATH=integrations/cursor/runtime python -m unittest discover -s integrations/cursor/runtime -v
+          python - <<'PY'
+          import os
+          import re
+          import subprocess
+          import sys
+
+          def ran_count(argv: list[str], env: dict[str, str] | None = None) -> int:
+              proc = subprocess.run(
+                  argv,
+                  capture_output=True,
+                  text=True,
+                  check=True,
+                  env=env,
+              )
+              for line in reversed((proc.stdout + proc.stderr).splitlines()):
+                  m = re.match(r"Ran (\d+) tests", line.strip())
+                  if m:
+                      return int(m.group(1))
+              raise RuntimeError(f"could not parse test count from: {argv}")
+
+          pkg = ran_count([sys.executable, "-m", "unittest", "discover", "-s", "tests"])
+          runtime_env = {**os.environ, "PYTHONPATH": "integrations/cursor/runtime"}
+          runtime = ran_count(
+              [
+                  sys.executable,
+                  "-m",
+                  "unittest",
+                  "discover",
+                  "-s",
+                  "integrations/cursor/runtime",
+              ],
+              env=runtime_env,
+          )
+          total = pkg + runtime
+          print(f"unittest total: {total} tests ({pkg} in tests/ + {runtime} in integrations/cursor/runtime/)")
+          if total != 63:
+              raise SystemExit(f"expected 63 tests, counted {total}")
+          PY
