@@ -10,6 +10,7 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ### Notes
 
+- **Docs:** root `README.md` — adoption friction from Jarvis first use: venv/`pip install --user` PATH, `python -m jes` unsupported, `AGENTS.md` template (per-branch `.jes/state/<branch>.json`, `JES_BRANCH` in CI), `jes state interpret` (`--mode`, `--message`, `--no-persist`, RESTORE/CONFLICT), and `authority_gates` refusal on `jes state move` (no CLI clear path; Engineer edits the branch state file).
 - Document Engineer decision (2026-11-14): invariant 3 stays strict in `jes check` / `jes state move` with no minimum-cycle acceptance field; recorded in `validation/FIELD_NOTES.md`. Core `docs/02.6` unchanged.
 - Recommended install pin remains **@v1.4.0** until the next tag; per-branch state is on **main** only until released.
 

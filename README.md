@@ -64,6 +64,16 @@ Pin **v1.4.0** (`"1.4"` / `1.4.0`, install `git+https://github.com/mcuestamunoz/
 
 **Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
+**Install (recommended).** Use a virtual environment so the `jes` console script stays on your PATH:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install "git+https://github.com/mcuestamunoz/jes@v1.4.0"
+```
+
+If you use `pip install --user`, executables land in `~/.local/bin`; that directory must be on your PATH or the shell will not find `jes`. The package declares only the `jes` entry point (`pyproject.toml`); **`python -m jes` is not supported** (there is no `jes.__main__`).
+
 **Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), each git branch gets its own snapshot: `.jes/state/<branch>.json` (branch name URL-encoded, e.g. `main.json` or `cursor%2Ffeature.json`). Non-git checkouts use `default.json`. Upgrading from `.jes/state/engineering_state.json` is explicit: `jes state migrate` (reads do not use the legacy file). The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` resolve the path from the current directory. Create the file with an explicit mode (no keyword guess):
 
 ```bash
@@ -71,6 +81,12 @@ jes state new --mode Explore
 ```
 
 **Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, the per-branch state path for the current git branch (`.jes/state/<branch>.json`), and the Work Order template if you use one. In CI the checkout is often detached: set `JES_BRANCH` to the branch under test (GitHub Actions: `JES_BRANCH: ${{ github.head_ref || github.ref_name }}`) and the same value in the `AGENTS.md` blurb if agents run there. Do not paste Core text into that file.
+
+**Template paragraph for `AGENTS.md` (paste and adjust):**
+
+```markdown
+This project uses JES (version pinned in methodology notes). Read the JES README adoption list before changing engineering state. Live cycle state is `.jes/state/<branch>.json` for the current git branch (set `JES_BRANCH` in CI). Start or resume a cycle with `jes state interpret --mode <Mode> --message "..."`; add `--no-persist` to preview without writing. If `jes state move` exits 2 with `REFUSED: authority_gates pending`, stop: do not force the move and do not edit the state JSON — report each gate string to the Engineer. After the Engineer clears `authority_gates` in that branch state file, retry the move with `jes state move --mode ... --trigger <type> [--reason text]`. Run `jes check` when your workflow requires it.
+```
 
 **Work Orders, when you dispatch work.** Copy [`integrations/agent_sdk/templates/work_order.md`](integrations/agent_sdk/templates/work_order.md) into `<project>/.jes/bot/orders/<id>.md`. The template says how it maps to Engineering State. The Agent SDK runtime is not in this repository: [`integrations/agent_sdk/README.md`](integrations/agent_sdk/README.md) points at a separate project and says it is not deployed. The template is usable without that runtime.
 
@@ -108,7 +124,7 @@ Completion is the Engineer's ([`docs/04_ROLES.md`](docs/04_ROLES.md)). Do not ma
 
 ### Language of intents
 
-`jes state` works in any repository after the package is installed. It does not guess the mode from English words. `--mode` is required:
+`jes state` works in any repository after the package is installed. It does not guess the mode from English words. `--mode` is required on `new` and `interpret` (`jes state interpret --help`).
 
 ```bash
 jes state interpret --message "Explain how the planner works." --mode Explore
@@ -116,6 +132,41 @@ jes state move --mode Plan --trigger objective --reason "Scope is bounded"
 jes state show
 jes state validate
 ```
+
+#### `jes state interpret` (`--mode` and `--message`)
+
+Both flags are required. Preview without persisting:
+
+```bash
+jes state interpret --message "Map auth boundaries for the API." --mode Analyze --no-persist
+```
+
+With `--no-persist`, the command prints `CREATE_SESSION`, the HUD when applicable, and the JSON snapshot; it does not write the per-branch state file (`.jes/state/<branch>.json`).
+
+When a live cycle already has `cycle_intent` set (`src/jes/state.py` `cmd_interpret`):
+
+| Printed | Exit | Meaning |
+| --- | --- | --- |
+| `RESTORE` | 0 | `--message` matches the live `cycle_intent` (case-insensitive). The existing state is reprinted; no new cycle is created. |
+| `CONFLICT` | 2 | A live cycle exists with a different `cycle_intent`. The HUD and JSON of the current cycle are printed; align with the Engineer on one intent or end the cycle before starting another. |
+
+When there is no conflicting live cycle, interpret builds initial state for `--mode` and, unless `--no-persist`, writes the file (`CREATE_PERSISTED`).
+
+#### Authority gates and `jes state move`
+
+`authority_gates` lists decisions that need Engineer approval ([`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md)). Integrations and Work Orders may populate it when setting `awaiting_approval`.
+
+Before any transition, `jes state move` (`cmd_move`) refuses if that list is non-empty:
+
+```text
+REFUSED: authority_gates pending
+```
+
+Exit code is **2** (refusal, not an invalid schema).
+
+**Agent:** stop; do not use undocumented flags; do not edit the branch state JSON to clear gates; report each pending gate string to the Engineer and wait.
+
+**Clearing gates with the current CLI:** there is **no** `jes state` subcommand or flag that clears `authority_gates`. A refused `jes state move` cannot express Engineer acceptance. The Engineer clears gates by updating the current branch file `.jes/state/<branch>.json` (typically setting `authority_gates` to `[]` or removing resolved entries). The agent may then retry `jes state move`. `jes check` also rejects `execution_status: closed` while gates remain (invariant 9).
 
 `jes state validate` is the same check as `jes check` (both use `check_path`).
 
