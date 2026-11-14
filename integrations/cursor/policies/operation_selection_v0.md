@@ -2,6 +2,8 @@
 
 Implements Core `docs/09_OPERATION_SELECTION.md` inside Cursor.
 
+`operation_selection.py` is a jes-internal reference script. It is not installed into other repositories. Portable state commands are `jes state` and `jes check`.
+
 ## Available Operations (Cursor v0)
 
 ```text

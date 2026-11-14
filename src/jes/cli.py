@@ -1,8 +1,8 @@
-"""Command line for the optional checker.
+"""Command line for the optional package.
 
-``jes check`` reads ``.jes/state/engineering_state.json`` in the current
-directory unless ``--state`` points somewhere else. It does not search
-upward and it does not use the location of this file.
+``jes check`` and ``jes state`` read the project from the current directory
+unless ``--state`` or ``--root`` says otherwise. They do not use the location
+of this file. No JES rule requires these commands.
 """
 
 from __future__ import annotations
@@ -11,28 +11,102 @@ import argparse
 from pathlib import Path
 
 from jes.check import check_path
+from jes.state import MODES, TRIGGER_TYPES, cmd_interpret, cmd_move, cmd_new, cmd_show, cmd_validate, resolve_state_path
+
+
+def _add_path_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--state",
+        default=None,
+        help=(
+            "Path to engineering_state.json. "
+            "Default: .jes/state/engineering_state.json under --root or the current directory."
+        ),
+    )
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="Project directory. Default: the current directory. Ignored when --state is set.",
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="jes",
+        description="Optional JES commands. No JES rule requires them.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    check = sub.add_parser("check", help="Check an Engineering State file")
+    _add_path_args(check)
+
+    state = sub.add_parser("state", help="Create, move, and read Engineering State")
+    state_sub = state.add_subparsers(dest="state_command", required=True)
+
+    new = state_sub.add_parser("new", help="Write an initial state file. --mode is required.")
+    new.add_argument("--mode", required=True, choices=sorted(MODES))
+    new.add_argument("--intent", help="Optional Cycle Intent. Without it the file stays idle.")
+    new.add_argument("--scope")
+    _add_path_args(new)
+
+    interpret = state_sub.add_parser(
+        "interpret",
+        help="Create or restore a cycle. --mode is required. No keyword heuristic.",
+    )
+    interpret.add_argument("--message", required=True)
+    interpret.add_argument("--mode", required=True, choices=sorted(MODES))
+    interpret.add_argument("--scope")
+    interpret.add_argument(
+        "--no-persist",
+        action="store_true",
+        help="Print the state without writing the file.",
+    )
+    _add_path_args(interpret)
+
+    move = state_sub.add_parser("move", help="Move current_mode with a typed trigger")
+    move.add_argument("--mode", required=True, choices=sorted(MODES))
+    move.add_argument("--trigger", required=True, choices=sorted(TRIGGER_TYPES))
+    move.add_argument(
+        "--reason",
+        "--note",
+        dest="reason",
+        help="Text stored in movement_trigger.reason. --note is a flag alias; the JSON field is reason.",
+    )
+    move.add_argument("--intent", help="Optional Cycle Intent update on movement")
+    _add_path_args(move)
+
+    show = state_sub.add_parser("show", help="Print the HUD and the state JSON")
+    _add_path_args(show)
+
+    validate = state_sub.add_parser("validate", help="Same check as jes check")
+    _add_path_args(validate)
+    return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="jes",
-        description="Optional JES checks. No JES rule requires this command.",
-    )
-    sub = parser.add_subparsers(dest="command", required=True)
-    check = sub.add_parser("check", help="Check an Engineering State file")
-    check.add_argument(
-        "--state",
-        default=".jes/state/engineering_state.json",
-        help=(
-            "Path to engineering_state.json. "
-            "Default: .jes/state/engineering_state.json in the current directory."
-        ),
-    )
-    args = parser.parse_args(argv)
+    args = _build_parser().parse_args(argv)
+    path = resolve_state_path(getattr(args, "state", None), getattr(args, "root", None))
     if args.command == "check":
-        return check_path(Path(args.state))
+        return check_path(path)
+    if args.command == "state":
+        if args.state_command == "new":
+            return cmd_new(args.mode, path, intent=args.intent, scope=args.scope)
+        if args.state_command == "interpret":
+            return cmd_interpret(
+                args.message,
+                args.mode,
+                path,
+                scope=args.scope,
+                persist=not args.no_persist,
+            )
+        if args.state_command == "move":
+            return cmd_move(path, args.mode, args.trigger, reason=args.reason, intent=args.intent)
+        if args.state_command == "show":
+            return cmd_show(path, force_hud=True)
+        if args.state_command == "validate":
+            return cmd_validate(path)
     print("ERROR")
-    print(f"- unknown command: {args.command}")
+    print("- unknown command")
     return 2
 
 

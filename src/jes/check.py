@@ -45,7 +45,7 @@ def invariant_errors(state: dict) -> list[str]:
     - Invariant 1 is the schema's single ``current_mode`` field.
     - Invariant 4 (who closed Decide) is not stored in the state.
     - Invariant 5 is a rule about the movement action. A stored null trigger
-      is the initial state in docs/02.7. ``cmd_move`` requires a typed trigger.
+      is the initial state in docs/02.7. ``jes state move`` requires a typed trigger.
     - Invariant 6 (Governance is not a mode) is the schema mode enum.
     - Invariant 3's exception, an Engineer accepting a minimum cycle, has no
       field. This function only sees the blocking half.

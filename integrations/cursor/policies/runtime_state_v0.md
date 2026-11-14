@@ -2,13 +2,17 @@
 
 This policy materializes the state half of `integrations/cursor/RUNTIME.md`.
 
-It covers `integrations/cursor/runtime/state_tool.py` only:
+Portable commands, for any repository, are in the `jes` package:
 
-- Interpretation (`interpret`, `infer_initial_mode`)
-- Engineering State create / restore / persist / clear
-- `validate` against `src/jes/engineering_state.schema.json` via `jes.check.validate_state`
-- Engineering HUD
-- Lifecycle `move`
+- `jes state new --mode <Mode>`
+- `jes state interpret --message "..." --mode <Mode>` (`--mode` is required; no keyword list)
+- `jes state move --mode <Mode> --trigger <type> [--reason text]`
+- `jes state show`
+- `jes state validate` (same function as `jes check`)
+
+They read `.jes/state/engineering_state.json` in the current directory, or `--state` / `--root`.
+
+`integrations/cursor/runtime/state_tool.py` is the jes-internal scenario runner. It still has `infer_initial_mode` and `looks_like_cycle_intent`. Those lists are not in the package. The script's `move` calls `jes.state.cmd_move`.
 
 Selection and operations are other policies (`operation_selection_v0.md`, `research_v0.md`, `review_v0.md`, `explain_v0.md`, `analyze_v0.md`, `plan_v0.md`, `implement_v0.md`). This policy does not run them.
 
@@ -24,9 +28,9 @@ Dependency: `integrations/cursor/runtime/requirements.txt`.
 
 ## Mandatory behavior
 
-1. Detect whether the user message is a **Cycle Intent** with `looks_like_cycle_intent` (keyword heuristic).
-2. If it is not a Cycle Intent, do **not** create Engineering State (`NO_CYCLE`).
-3. If it is a Cycle Intent:
+1. `jes state interpret` does not classify the message. The caller passes `--mode`. The jes-internal scenario script still uses `looks_like_cycle_intent` and prints `NO_CYCLE` for a casual message.
+2. The package does not infer a mode from English words.
+3. When a cycle is created:
    - create or restore state,
    - keep state invisible by default,
    - show Engineering HUD only when blocked / awaiting approval / user asks / verbose.
@@ -54,28 +58,21 @@ Do **not** treat as Cycle Intent:
 
 ---
 
-## Commands (manual validation)
+## Commands
+
+Any repository, after the package is installed:
 
 ```bash
-# Casual -> NO_CYCLE
-python3 integrations/cursor/runtime/state_tool.py interpret --message "hi"
-
-# Cycle -> CREATE
-python3 integrations/cursor/runtime/state_tool.py interpret \
-  --message "Explain how Operation Selection fits into the Core architecture." \
-  --persist
-
-# Show / HUD
-python3 integrations/cursor/runtime/state_tool.py show --hud
-python3 integrations/cursor/runtime/state_tool.py hud
-
-# Validate / clear / move
-python3 integrations/cursor/runtime/state_tool.py validate
-python3 integrations/cursor/runtime/state_tool.py clear --status idle
-python3 integrations/cursor/runtime/state_tool.py move --mode Validate --trigger evidence --reason "checked"
+jes state new --mode Explore
+jes state interpret --message "Explain how Operation Selection fits into the Core architecture." --mode Explore
+jes state show
+jes state validate
+jes state move --mode Validate --trigger evidence --reason "checked"
 ```
 
-Install the checker dependency first: `pip install -r integrations/cursor/runtime/requirements.txt`.
+This repository's scenarios still call `integrations/cursor/runtime/state_tool.py`, including `interpret` without `--mode`. That path is jes-internal.
+
+Install from the repo root: `pip install -e .` or `pip install -r integrations/cursor/runtime/requirements.txt`.
 
 ---
 
@@ -83,7 +80,7 @@ Install the checker dependency first: `pip install -r integrations/cursor/runtim
 
 - [ ] Casual message => no state created
 - [ ] Cycle Intent => state created with `execution_status=interpreting`
-- [ ] Initial mode comes from `infer_initial_mode`, not a forced Explore
+- [ ] `jes state` requires `--mode` and does not call `infer_initial_mode`
 - [ ] Persist/restore works through `.jes/state/engineering_state.json`
 - [ ] HUD hidden by default; visible on block/gate/request
 - [ ] `state_tool.py` leaves `active_operation` null

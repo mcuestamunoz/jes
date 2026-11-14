@@ -1,10 +1,12 @@
 # Cursor Runtime v0 tools
 
-Minimal Runtime materialization for JES inside Cursor.
+Jes-internal reference scripts for this repository. They are not installed into other projects.
+
+Portable state commands are `jes state` and `jes check` in `src/jes`. `state_tool.py` keeps an English keyword heuristic so `validation/scenario_*.md` can run. The operation scripts below (`research.py` through `implement.py`) stay here as reference implementations of those scenarios.
 
 ## Contents
 
-- `state_tool.py` — create / restore / persist / validate / HUD / move. `validate_state` is `jes.check.validate_state`.
+- `state_tool.py` — jes-internal scenario runner. Keyword `interpret` stays here. Move, save, and validate call `src/jes`.
 - `operation_selection.py` — Operation Selection v0
 - `research.py` — Research v0 (Understanding)
 - `review.py` — Review v0 (Evidence)

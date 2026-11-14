@@ -62,7 +62,11 @@ engineering:
 
 `"1.3"` is the latest git tag of this methodology (`v1.3`). The number `1.4.0` in [`pyproject.toml`](pyproject.toml) is the unreleased package that adds `jes check`. That tag does not exist yet. Do not pin `1.4.0` until `v1.4.0` is on the remote. `v2.0` stays reserved for a second integration.
 
-**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), write `.jes/state/engineering_state.json`. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; the reference tools read that JSON path. This repository does not ship a blank starter beside the schema [`src/jes/engineering_state.schema.json`](src/jes/engineering_state.schema.json). The snapshot already in `.jes/state/` is the residue of a Cursor validation run, not a template.
+**Keep cycle state in the project.** [`.jes/README.md`](.jes/README.md) is the owner of that folder. When a cycle must outlive the session ([`docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`](docs/02.7_ENGINEERING_STATE_LIFECYCLE.md)), the state file is `.jes/state/engineering_state.json` in that project. The fields are [`docs/02.6_ENGINEERING_STATE.md`](docs/02.6_ENGINEERING_STATE.md). `docs/02.6` does not require a file; `jes state` and `jes check` read that JSON path from the current directory. Create the file with an explicit mode (no keyword guess):
+
+```bash
+jes state new --mode Explore
+```
 
 **Give agents one entry point.** JES does not ship an `AGENTS.md` or a Cursor rule for other repositories. [`integrations/cursor/rules/`](integrations/cursor/rules/) is reserved and empty. In the project, add a short file (for example `AGENTS.md`, or a Cursor rule if you use Cursor) that links this reading list, `.jes/state/engineering_state.json`, and the Work Order template if you use one. Do not paste Core text into that file.
 
@@ -91,13 +95,18 @@ Completion is the Engineer's ([`docs/04_ROLES.md`](docs/04_ROLES.md)). Do not ma
 
 ### Language of intents
 
-The reference interpreter is `infer_initial_mode` in [`integrations/cursor/runtime/state_tool.py`](integrations/cursor/runtime/state_tool.py). It searches for English fragments. The fragment `plan` also matches inside `explanation`. Write Cycle Intents in English, or pass `--mode` so the mode is explicit:
+`jes state` works in any repository after the package is installed. It does not guess the mode from English words. `--mode` is required:
 
 ```bash
-python3 integrations/cursor/runtime/state_tool.py interpret --message "…" --mode Explore
+jes state interpret --message "Explain how the planner works." --mode Explore
+jes state move --mode Plan --trigger objective --reason "Scope is bounded"
+jes state show
+jes state validate
 ```
 
-`jes check` does not interpret text. The limit is recorded in [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md) and in [`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md) (2026-11-14).
+`jes state validate` is the same check as `jes check`.
+
+A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`](integrations/cursor/runtime/state_tool.py), and only so this repository's own scenarios can run. That script is not installed into other projects. It treats `plan` as a substring, so `explanation` is classified as Plan. Do not use it as the way to adopt JES. The limit is recorded in [`integrations/cursor/RUNTIME.md`](integrations/cursor/RUNTIME.md) and in [`validation/FIELD_NOTES.md`](validation/FIELD_NOTES.md) (2026-11-14).
 
 ---
 
