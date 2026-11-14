@@ -61,6 +61,10 @@ Deferred until practice demands them (P9):
 | Between-session orchestration, WO queue, Cloud Agent handoff | `integrations/agent_sdk/` |
 | Live cycle facts | Project `.jes/state/engineering_state.json` |
 | WO queue (dispatch only) | Project `.jes/bot/orders/` |
+| In-scope docs, docstrings, and comments inside the change | Implement pass (updates them before the PR) |
+| Work Order closure checklist | Review pass (verifies the diff; does not replace Engineer ★) |
+
+The last two rows name operations, not tools. Which integration runs Implement or Review is a materialization detail. The rule text is [`rules/documentation_rules.md`](../../rules/documentation_rules.md).
 
 ## Scope
 

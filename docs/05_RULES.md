@@ -74,7 +74,8 @@ Agents receive context from repository; no assumed prior memory.
 Origin: P7.
 
 ### R-ENG-1
-A change is not complete until documentation is updated.  
+A change is not complete while documentation that describes it contradicts the code it left, or cites a path or symbol that does not exist.  
+What "updated" requires is defined once in [`rules/documentation_rules.md`](../rules/documentation_rules.md).  
 Origin: P4.
 
 ### R-ENG-2

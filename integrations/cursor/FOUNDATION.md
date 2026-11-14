@@ -35,10 +35,13 @@ Before implementing changes:
 
 ## Documentation
 
-When a change affects architecture, workflows, interfaces, or engineering decisions:
+When a change affects architecture, workflows, interfaces, engineering decisions, or in-scope behavior:
 
-- Recommend updating the relevant documentation.
+- Update docs, counts, citations, docstrings, and comments inside the change so they match the code the change leaves.
 - Never silently introduce undocumented behavior.
+- When reviewing, verify that match against the diff. A recommendation to update is not enough to close the cycle.
+
+What "match" requires is defined once in [`rules/documentation_rules.md`](../../rules/documentation_rules.md). This file does not restate it.
 
 ## Context
 
