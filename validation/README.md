@@ -2,8 +2,10 @@
 
 Canonical scenarios for validating JES materialization.
 
-These are not automated tests yet.  
+These scenarios are manual checks.  
 They define expected behavior of the pipeline so Runtime / Selection / Operations can be verified consistently.
+
+Unit tests live in `integrations/cursor/runtime/test_state_tool.py` and `integrations/cursor/runtime/test_operation_selection.py`. They do not replace the scenarios.
 
 ## Index
 

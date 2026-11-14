@@ -11,7 +11,7 @@ Non-destructive Operation validating Communication.
 - Research gathers/structures context → Understanding
 - Explain communicates existing understanding → Explanation
 
-Selection uses Cycle Intent signals (`explain`/`summarize`/`describe`) to keep them distinct.
+When Explain is in Available Operations, `advances_cycle_intent` selects Explain instead of Research if the Cycle Intent contains `explain`, `summarize`, or `describe`. When Explain is not in the catalog, that same intent selects Research.
 
 ## Non-goals
 

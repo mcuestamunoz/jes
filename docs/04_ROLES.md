@@ -84,4 +84,4 @@ Review is an operation, not a role. A tool is not a role.
 
 ---
 
-*Version: 2026.2 — Updated: July 2026*
+*Version: 2026.2 — Updated: November 2026*

@@ -4,7 +4,7 @@ Minimal Runtime materialization for JES inside Cursor.
 
 ## Contents
 
-- `state_tool.py` — create / restore / persist / validate / HUD
+- `state_tool.py` — create / restore / persist / validate / HUD / move. `validate_state` applies `engineering_state.schema.json` and is the only state check.
 - `operation_selection.py` — Operation Selection v0
 - `research.py` — Research v0 (Understanding)
 - `review.py` — Review v0 (Evidence)
@@ -80,6 +80,15 @@ Mutates **only** what the Execution Plan authorizes within scope. Never Core con
 - `../policies/plan_v0.md`
 - `../policies/implement_v0.md`
 
+## Dependency
+
+```bash
+pip install -r integrations/cursor/runtime/requirements.txt
+```
+
+`jsonschema[format]` is required. Without the format extra, `updated_at` is not checked as a date-time.
+
 ## Validation
 
 See `../../../validation/scenario_001.md` … `scenario_010.md` and `../../../validation/MATRIX.md`.
+Unit tests: `test_state_tool.py`, `test_operation_selection.py`.

@@ -102,4 +102,4 @@ Promotion requires demonstrated value in more than one context.
 
 ---
 
-*Version: 2026.2 — Updated: July 2026*
+*Version: 2026.2 — Updated: November 2026*

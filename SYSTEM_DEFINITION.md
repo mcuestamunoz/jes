@@ -134,4 +134,4 @@ JES Core
 
 Tools are replaceable execution environments. No specific tool is required by JES.
 
-*Version: 2026.2 — Updated: July 2026*
+*Version: 2026.2 — Updated: November 2026*

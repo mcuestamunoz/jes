@@ -28,26 +28,15 @@ selection_result:
   selected | ambiguous | unavailable
 ```
 
-v0 rules:
+Rules, owned by `select` and `advances_cycle_intent` in `integrations/cursor/runtime/operation_selection.py`:
 
 1. Never invent operations outside Available Operations.
-2. Never rank or score.
-3. If Research is coherent with full Engineering State → `selected`.
-4. Otherwise → `unavailable` (do not improvise).
-5. Selection does not mutate Engineering State.
-6. Selection does not execute Research.
-
-## Coherence (v0 minimal)
-
-`Research` is coherent when:
-
-- there is a live Cycle Intent,
-- `execution_status` is not idle/closed/cancelled,
-- `current_mode` ∈ {Explore, Model}.
-
-Especially:
-
-- `current_mode = Build` + only `Research` available → `unavailable`.
+2. Never rank or score. One coherent operation → `selected`. Several → `ambiguous`. None → `unavailable`.
+3. Do not mutate Engineering State. Do not run the operation.
+4. `MODE_COMPAT` in `operation_selection.py`: Research = Explore or Model, Explain = Explore, Analyze = Model, Review = Validate, Plan = Plan, Implement = Build. Review is coherent when the mode matches.
+5. Explain, Analyze, Plan, and Implement also require the intent-text checks in `advances_cycle_intent`. Plan and Implement require bounded scope and empty `authority_gates`. Implement also requires empty `open_questions`, a `coherence_checklist`, and `.jes/artifacts/execution_plan.md`. Research yields to Explain or Analyze only when that operation is in the catalog and the intent text matches, as in rule 6.
+6. If Explain is not in the catalog, an explain-shaped Explore intent selects Research. If Analyze is not in the catalog, an analyze-shaped Model intent selects Research.
+7. `current_mode = Build` with only `Research` available → `unavailable`.
 
 ## Manual commands
 
@@ -58,7 +47,7 @@ python3 integrations/cursor/runtime/operation_selection.py select
 
 ## Core touch test
 
-This Paso 2 must not modify:
+Selection must not modify:
 
 - `docs/02.5_ENGINEERING_COGNITION.md`
 - `docs/02.6_ENGINEERING_STATE.md`

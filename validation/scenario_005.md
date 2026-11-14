@@ -94,6 +94,6 @@ python3 integrations/cursor/runtime/state_tool.py show
 # expect mode Explore, active_operation null, required_artifacts includes Understanding
 
 # Prove Research source does not import/read Cognition doc
-rg -n "02\.5_ENGINEERING_COGNITION|COGNITION" integrations/cursor/runtime/research.py
-# expect no matches
+rg -n "02\.5_ENGINEERING_COGNITION|COGNITION" integrations/cursor/runtime/research.py || echo NO_COGNITION
+# expect no matches (NO_COGNITION)
 ```

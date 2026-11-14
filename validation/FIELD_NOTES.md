@@ -25,6 +25,28 @@ Idea:
 
 ## Entries
 
+## 2026-11-14
+
+Proyecto:
+JES (coherence review; not an interface request)
+
+Problema observado:
+The Cursor reference runtime still does less than `docs/02.6_ENGINEERING_STATE.md` and `docs/02.7_ENGINEERING_STATE_LIFECYCLE.md` describe. This pass aligned documents and the schema check with the code that exists. It did not teach the scripts the rest of those contracts. Core files `docs/02.5_ENGINEERING_COGNITION.md`, `docs/02.6_ENGINEERING_STATE.md`, `docs/02.7_ENGINEERING_STATE_LIFECYCLE.md`, `docs/08_ENGINEERING_OPERATIONS.md`, and `docs/09_OPERATION_SELECTION.md` were not edited.
+
+Consecuencia:
+An agent that runs the scripts does not get invariant checks, repository-aware interpretation, or an installable checker. A later optional `jes check` must not pretend those checks already exist.
+
+Idea:
+Recorded limits, still open:
+
+1. `cmd_move` in `integrations/cursor/runtime/state_tool.py` does not enforce 02.6 invariants 2, 3, 7, and 9 (mode coherent with `active_operation`, Build while open questions remain, contradictory state forces `blocked`, `closed` needs artifacts and approval). `validate_state` checks shape only.
+2. `infer_initial_mode` and `advances_cycle_intent` are English keyword lists. They do not read the repository. Intent text with `in plain` and without `explain`, `summarize`, or `describe` can leave Explain and Research both coherent (`ambiguous`). Not changed.
+3. Scripts resolve the repo as `Path(__file__).parents[3]` and a fixed `.jes/state/engineering_state.json`. There is no installable checker. `rules/documentation_rules.md` still says the project writes the script. No rule requires `state_tool.py`.
+4. `apply_operation_selection_doc_update` in `integrations/cursor/runtime/implement.py` rewrites only `integrations/cursor/policies/operation_selection_v0.md`. `research.py` and `analyze.py` rank this repo's `docs/` and `integrations/`. `review.py` falls back to `integrations/cursor/RUNTIME.md` and `integrations/cursor/runtime/available_operations.json`.
+5. The `active_operation` enum in `integrations/cursor/runtime/engineering_state.schema.json` copies the names under the heading "Operation definitions" in `docs/08_ENGINEERING_OPERATIONS.md`. 02.6 does not point at the schema. If that heading list changes, the schema has to change in the same edit. `test_active_operation_enum_matches_operation_headings` locks the copy.
+
+Decisions made here, not left open: empty files under `rules/`, `workflows/`, `prompts/`, and `templates/` carry a one-line reservation and a link to the owner, instead of invented text or deletion. `integrations/cursor/commands/`, `prompts/`, `rules/`, `skills/`, and `subagents/` stay as empty placeholders; the Cursor docs now say so. `active_operation` uses the full operation set from 08, not the smaller Cursor catalog.
+
 ## 2026-11-01
 
 Proyecto:

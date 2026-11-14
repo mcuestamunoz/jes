@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""JES Cursor Runtime v0 — Engineering State create / load / save / HUD.
+"""JES Cursor Runtime v0 — Engineering State create / load / save / HUD / move.
 
-Validates Runtime persistence without Operations.
+`validate_state` is the only state check. It applies `engineering_state.schema.json`.
 Core contracts: docs/02.6, docs/02.7, integrations/cursor/RUNTIME.md
 """
 
@@ -12,6 +12,8 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+import jsonschema
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PATH = ROOT / ".jes" / "state" / "engineering_state.json"
@@ -80,6 +82,9 @@ def load_state() -> dict:
 def save_state(state: dict) -> None:
     state = normalize_movement_trigger(dict(state))
     state["updated_at"] = utc_now()
+    errors = validate_state(state)
+    if errors:
+        raise SystemExit("INVALID\n" + "\n".join(f"- {e}" for e in errors))
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
@@ -90,67 +95,18 @@ def is_live(state: dict) -> bool:
     )
 
 
-def validate_basic(state: dict) -> list[str]:
-    errors: list[str] = []
-    required = [
-        "schema_version",
-        "cycle_intent",
-        "scope",
-        "execution_status",
-        "current_mode",
-        "movement_trigger",
-        "relevant_workflow_phases",
-        "applicable_rules",
-        "required_artifacts",
-        "open_questions",
-        "active_operation",
-        "authority_gates",
-        "coherence_checklist",
-        "updated_at",
-    ]
-    for key in required:
-        if key not in state:
-            errors.append(f"missing field: {key}")
-    if state.get("schema_version") not in (None, "1.0"):
-        errors.append("schema_version must be 1.0")
-    status = state.get("execution_status")
-    allowed_status = {
-        "idle",
-        "interpreting",
-        "active",
-        "blocked",
-        "awaiting_approval",
-        "closed",
-        "cancelled",
-    }
-    if status not in allowed_status:
-        errors.append(f"invalid execution_status: {status}")
-    mode = state.get("current_mode")
-    if mode is not None and mode not in MODES:
-        errors.append(f"invalid current_mode: {mode}")
-    trigger = state.get("movement_trigger")
-    if trigger is not None:
-        if not isinstance(trigger, dict) or "type" not in trigger:
-            errors.append("movement_trigger must be null or {type, reason?}")
-        elif trigger["type"] not in {
-            "evidence",
-            "decision",
-            "constraint",
-            "objective",
-            "clarification",
-        }:
-            errors.append(f"invalid movement_trigger.type: {trigger.get('type')}")
-        else:
-            extra = sorted(set(trigger) - {"type", "reason"})
-            if extra:
-                errors.append(
-                    "movement_trigger only allows type and reason; "
-                    f"unknown: {', '.join(extra)}"
-                )
-            if "reason" in trigger and not isinstance(trigger["reason"], str):
-                errors.append("movement_trigger.reason must be a string")
-    # active_operation may be null or an Available Operation id during execution.
-    return errors
+def validate_state(state: dict) -> list[str]:
+    """Check `state` against `engineering_state.schema.json`.
+
+    Does not rewrite the document. Callers that accept legacy `movement_trigger.note`
+    must run `normalize_movement_trigger` before this if they are saving.
+    `cmd_validate` does not normalize: the file on disk must already match the schema.
+    """
+    schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    validator = jsonschema.Draft202012Validator(
+        schema, format_checker=jsonschema.FormatChecker()
+    )
+    return sorted(err.message for err in validator.iter_errors(state))
 
 
 def looks_like_cycle_intent(text: str) -> bool:
@@ -289,7 +245,7 @@ def cmd_interpret(args: argparse.Namespace) -> int:
         return 2
 
     state = create_state(message, args.scope, args.mode)
-    errors = validate_basic(state)
+    errors = validate_state(state)
     if errors:
         print("INVALID")
         for e in errors:
@@ -323,7 +279,7 @@ def cmd_persist(args: argparse.Namespace) -> int:
     else:
         state = json.loads(sys.stdin.read())
     state = normalize_movement_trigger(state)
-    errors = validate_basic(state)
+    errors = validate_state(state)
     if errors:
         print("INVALID")
         for e in errors:
@@ -345,12 +301,14 @@ def cmd_clear(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    if args.file:
-        state = json.loads(Path(args.file).read_text(encoding="utf-8"))
-    else:
-        state = load_state()
-    state = normalize_movement_trigger(dict(state))
-    errors = validate_basic(state)
+    """Report whether the file matches the schema. Does not rewrite it."""
+    path = Path(args.file) if args.file else STATE_PATH
+    if not path.exists():
+        print("INVALID")
+        print(f"- no state file: {path}")
+        return 1
+    state = json.loads(path.read_text(encoding="utf-8"))
+    errors = validate_state(state)
     if errors:
         print("INVALID")
         for e in errors:
@@ -437,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--status", default="idle", choices=["idle", "closed", "cancelled"])
     c.set_defaults(func=cmd_clear)
 
-    v = sub.add_parser("validate", help="Validate state file")
+    v = sub.add_parser("validate", help="Validate the state file against engineering_state.schema.json")
     v.add_argument("--file")
     v.set_defaults(func=cmd_validate)
 

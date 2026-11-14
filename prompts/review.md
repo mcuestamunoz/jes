@@ -1,0 +1,1 @@
+Reserved. No prompt text lives here. Cursor operation behavior lives in [integrations/cursor/runtime/](../integrations/cursor/runtime/) and [integrations/cursor/policies/](../integrations/cursor/policies/).

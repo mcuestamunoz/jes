@@ -12,7 +12,7 @@ Non-destructive Operation validating Mental Model + Reasoning (Mode: Model).
 - Explain communicates existing understanding → Explanation (Explore)
 - Analyze reasons about the domain world → Mental Model (Model)
 
-Selection uses Cycle Intent signals (`analyze` / `analysis` / constraints-risks language) in Model mode.
+When Analyze is in Available Operations, `advances_cycle_intent` uses Cycle Intent signals (`analyze`, `analysis`, constraints, risks, mental model) in Model mode to select Analyze instead of Research. When Analyze is not in the catalog, that same intent selects Research.
 
 ## Non-goals
 
