@@ -4,6 +4,16 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+## v1.6.1 — 2026-11-17
+
+### Added
+
+- Optional `.jes/evidence.json`. When the file is absent, `jes check` is unchanged. When it is present, each matching proof is compared with the commit that last changed the branch state file. A newer proof exits 1 and prints the mode and `jes state move --mode <Mode> --trigger evidence --reason "<proof>"`. Check does not write the mode. The same commit, or any later state commit, passes. On one commit, the last matching rule wins. Branch `main` is not compared.
+
+### Requirements
+
+- **Python:** >= 3.11 (`pyproject.toml` `requires-python`).
+
 ## v1.6.0 — 2026-11-14
 
 ### Added
