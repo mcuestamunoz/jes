@@ -4,6 +4,8 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+## v1.7.0 — 2026-12-13
+
 ### Added
 
 - `.jes/policy.json` option `require_state_before_code` (default `false`): `jes check` inspects `<base>..HEAD` and fails with `POLICY` when a commit with changes outside `.jes/` precedes the first commit that touches the branch state file. A single commit (or squash) that carries both passes.
@@ -23,6 +25,10 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 ### Added
 
 - Optional `.jes/policy.json` (schema `policy.schema.json`, module `jes.policy`) evaluated by `jes check` on `git diff <base>...HEAD`: `frozen` (`strict` / `delta_le_zero`), `max_lines`, `forbidden_patterns` (added lines only) and `scope_globs`. Violations print `POLICY` and exit 1. Without the file, `jes check` is unchanged. Base: `JES_BASE`, policy `base`, `origin/main`, then `main`; no merge-base fails with a `fetch-depth: 0` hint.
+
+### Requirements
+
+- **Python:** >= 3.11 (`pyproject.toml` `requires-python`).
 
 ## v1.6.1 — 2026-11-17
 
