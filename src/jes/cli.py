@@ -11,6 +11,7 @@ import argparse
 from pathlib import Path
 
 from jes.check import check_path
+from jes.evidence_log import cmd_run
 from jes.gate import cmd_gate_clear, cmd_gate_list
 from jes.state import (
     MODES,
@@ -69,7 +70,19 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     check = sub.add_parser("check", help="Check an Engineering State file")
+    check.add_argument(
+        "--strict",
+        action="store_true",
+        help="Also re-run the policy required_commands live and require them to pass (CI).",
+    )
     _add_path_args(check)
+
+    run = sub.add_parser(
+        "run",
+        help="Run a command and record mechanical evidence in the branch history",
+    )
+    _add_path_args(run)
+    run.add_argument("argv", nargs=argparse.REMAINDER, help="-- <command> [args...]")
 
     gate = sub.add_parser("gate", help="List or clear authority_gates on the current branch")
     gate_sub = gate.add_subparsers(dest="gate_command", required=True)
@@ -162,7 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     path = resolve_state_path(getattr(args, "state", None), getattr(args, "root", None), branch)
     root = getattr(args, "root", None)
     if args.command == "check":
-        return check_path(path, root=root)
+        return check_path(path, root=root, strict=args.strict)
+    if args.command == "run":
+        return cmd_run(args.argv, path, root=root)
     if args.command == "gate":
         if args.gate_command == "list":
             return cmd_gate_list(path, root=root)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -82,7 +83,23 @@ def _regex_errors(policy: dict) -> list[str]:
             re.compile(rule["regex"])
         except re.error as exc:
             errors.append(f"policy forbidden_patterns: bad regex {rule['regex']!r}: {exc}")
+    for command in required_commands(policy):
+        try:
+            if not shlex.split(command):
+                errors.append("policy required_commands: empty command")
+        except ValueError as exc:
+            errors.append(f"policy required_commands: bad command {command!r}: {exc}")
     return errors
+
+
+def required_commands(policy: dict) -> list[str]:
+    return [
+        item if isinstance(item, str) else item["command"]
+        for item in policy.get("required_commands", [])
+    ]
+
+
+DIFF_RULES = ("frozen", "max_lines", "forbidden_patterns", "scope_globs")
 
 
 def _git(project: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
@@ -206,7 +223,7 @@ def evaluate(project: Path, policy: dict) -> list[str]:
     return errors
 
 
-def policy_problems(project: Path) -> list[str]:
+def policy_problems(project: Path, state_file: Path | None = None, strict: bool = False) -> list[str]:
     """Lines to print when the policy is bad or violated. Empty: no policy, or all rules hold."""
     path = policy_path(project)
     if not path.is_file():
@@ -214,4 +231,17 @@ def policy_problems(project: Path) -> list[str]:
     policy, errors = load_policy(path)
     if errors or policy is None:
         return errors
-    return evaluate(project, policy)
+    commands = required_commands(policy)
+    problems: list[str] = []
+    if not commands or any(key in policy for key in DIFF_RULES) or "base" in policy:
+        problems += evaluate(project, policy)
+    if commands:
+        from jes import evidence_log
+
+        if strict:
+            problems += evidence_log.live_problems(project, commands)
+        elif state_file is None:
+            problems.append("required_commands: no state file to read evidence from")
+        else:
+            problems += evidence_log.command_problems(project, state_file, commands)
+    return problems
