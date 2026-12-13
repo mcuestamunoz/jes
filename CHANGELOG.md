@@ -4,6 +4,8 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+## v1.7.0 — 2026-12-13
+
 ### Added
 
 - `.jes/policy.json` option `require_state_before_code` (default `false`): `jes check` inspects `<base>..HEAD` and fails with `POLICY` when a commit with changes outside `.jes/` precedes the first commit that touches the branch state file. A single commit (or squash) that carries both passes.

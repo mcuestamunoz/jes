@@ -57,10 +57,10 @@ Each document owns its facts. This list does not restate them.
 engineering:
   methodology:
     name: JES
-    version: "1.6.1"
+    version: "1.7.0"
 ```
 
-Pin **v1.6.1** (`"1.6"` / `1.6.1`, install `git+https://github.com/mcuestamunoz/jes@v1.6.1`). That tag is the current release and the recommended pin on **main**. **v1.6.1** adds an optional `.jes/evidence.json` check: a newer proof fails `jes check` and prints the confirmation command. It does not write the mode. **v1.6.0** adds cycle close/archive, gate list/clear, state rename, and orphan warnings on `jes check`. **v1.5.0** added per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
+Pin **v1.7.0** (`"1.7"` / `1.7.0`, install `git+https://github.com/mcuestamunoz/jes@v1.7.0`). That tag is the current release and the recommended pin on **main**. **v1.6.1** adds an optional `.jes/evidence.json` check: a newer proof fails `jes check` and prints the confirmation command. It does not write the mode. **v1.6.0** adds cycle close/archive, gate list/clear, state rename, and orphan warnings on `jes check`. **v1.5.0** added per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
 
 **Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
@@ -69,7 +69,7 @@ Pin **v1.6.1** (`"1.6"` / `1.6.1`, install `git+https://github.com/mcuestamunoz/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install "git+https://github.com/mcuestamunoz/jes@v1.6.1"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.7.0"
 ```
 
 If you use `pip install --user`, executables land in `~/.local/bin`; that directory must be on your PATH or the shell will not find `jes`. The package declares only the `jes` entry point (`pyproject.toml`); **`python -m jes` is not supported** (there is no `jes.__main__`).
@@ -93,7 +93,7 @@ This project uses JES (version pinned in methodology notes). Read the JES README
 **Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file.
 
 ```bash
-pip install "git+https://github.com/mcuestamunoz/jes@v1.6.1"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.7.0"
 jes check
 ```
 
@@ -253,10 +253,10 @@ A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`
 
 ## Version
 
-Current release: **v1.6.1** — optional evidence check on `jes check`  
+Current release: **v1.7.0**  
 Status: Core in **maintenance mode**; first Cursor end-to-end validation complete without Core changes
 
-Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → `v1.5.0` Per-branch state → `v1.6.0` Lifecycle operations → **`v1.6.1` Evidence check**  
+Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → `v1.5.0` Per-branch state → `v1.6.0` Lifecycle operations → `v1.6.1` Evidence check → **`v1.7.0`**  
 (`v2.0` reserved for multi-integration portability.)
 
 Constitutional Core rule: `validation/CORE_MAINTENANCE.md`  
