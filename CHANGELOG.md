@@ -4,6 +4,20 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+### Added
+
+- Optional `.jes/policy.json` (schema `policy.schema.json`, module `jes.policy`) evaluated by `jes check` on `git diff <base>...HEAD`: `frozen` (`strict` / `delta_le_zero`), `max_lines`, `forbidden_patterns` (added lines only) and `scope_globs`. Violations print `POLICY` and exit 1. Without the file, `jes check` is unchanged. Base: `JES_BASE`, policy `base`, `origin/main`, then `main`; no merge-base fails with a `fetch-depth: 0` hint.
+
+## v1.6.1 — 2026-11-17
+
+### Added
+
+- Optional `.jes/evidence.json`. When the file is absent, `jes check` is unchanged. When it is present, each matching proof is compared with the commit that last changed the branch state file. A newer proof exits 1 and prints the mode and `jes state move --mode <Mode> --trigger evidence --reason "<proof>"`. Check does not write the mode. The same commit, or any later state commit, passes. On one commit, the last matching rule wins. Branch `main` is not compared.
+
+### Requirements
+
+- **Python:** >= 3.11 (`pyproject.toml` `requires-python`).
+
 ## v1.6.0 — 2026-11-14
 
 ### Added

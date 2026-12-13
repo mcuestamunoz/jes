@@ -187,6 +187,26 @@ def check_path(path: Path, root: Path | str | None = None) -> int:
         for line in orphan_lines:
             print(line)
         return 1
+    from jes.evidence import evidence_problems
+
+    stale = evidence_problems(project, path)
+    if stale:
+        print("STALE")
+        for item in stale:
+            print(f"- {item}")
+        for line in orphan_lines:
+            print(line)
+        return 1
+    from jes.policy import policy_problems
+
+    violations = policy_problems(project)
+    if violations:
+        print("POLICY")
+        for item in violations:
+            print(f"- {item}")
+        for line in orphan_lines:
+            print(line)
+        return 1
     print("VALID")
     for line in orphan_lines:
         print(line)

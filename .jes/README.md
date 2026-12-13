@@ -12,3 +12,4 @@ Consuming projects (e.g. Jarvis) may also own:
 Work Orders are dispatch projections of Engineering State, not a second source of truth. See `../integrations/agent_sdk/templates/work_order.md`.
 
 Cycle identity belongs to the project, not to a specific tool.
+- `policy.json` — optional project policy checked by `jes check` against the git diff (see the root `README.md`). Absent file: no policy check.

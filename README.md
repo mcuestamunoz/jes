@@ -57,10 +57,10 @@ Each document owns its facts. This list does not restate them.
 engineering:
   methodology:
     name: JES
-    version: "1.6.0"
+    version: "1.6.1"
 ```
 
-Pin **v1.6.0** (`"1.6"` / `1.6.0`, install `git+https://github.com/mcuestamunoz/jes@v1.6.0`). That tag is the current release and the recommended pin on **main**. **v1.6.0** adds cycle close/archive, gate list/clear, state rename, and orphan warnings on `jes check`. **v1.5.0** added per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
+Pin **v1.6.1** (`"1.6"` / `1.6.1`, install `git+https://github.com/mcuestamunoz/jes@v1.6.1`). That tag is the current release and the recommended pin on **main**. **v1.6.1** adds an optional `.jes/evidence.json` check: a newer proof fails `jes check` and prints the confirmation command. It does not write the mode. **v1.6.0** adds cycle close/archive, gate list/clear, state rename, and orphan warnings on `jes check`. **v1.5.0** added per-branch state (breaking for adopters on legacy `engineering_state.json` — run `jes state migrate`; set `JES_BRANCH` in CI). Earlier: `v1.4.0` optional `jes check` / `jes state`; `v1.3` first Cursor implementation validation; `v2.0` reserved for multi-integration portability.
 
 **Python:** the package requires **Python ≥ 3.11** (`pyproject.toml`). There is no `jes --version`; use `pip show jes` or `python3 -c "import jes; print(jes.__version__)"`.
 
@@ -69,7 +69,7 @@ Pin **v1.6.0** (`"1.6"` / `1.6.0`, install `git+https://github.com/mcuestamunoz/
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install "git+https://github.com/mcuestamunoz/jes@v1.6.0"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.6.1"
 ```
 
 If you use `pip install --user`, executables land in `~/.local/bin`; that directory must be on your PATH or the shell will not find `jes`. The package declares only the `jes` entry point (`pyproject.toml`); **`python -m jes` is not supported** (there is no `jes.__main__`).
@@ -93,11 +93,11 @@ This project uses JES (version pinned in methodology notes). Read the JES README
 **Optional check in CI.** No rule requires `jes check` ([`docs/05_RULES.md`](docs/05_RULES.md) `R-INT-1`; [`rules/documentation_rules.md`](rules/documentation_rules.md) says the project may write its own script). JES does not ship a workflow file.
 
 ```bash
-pip install "git+https://github.com/mcuestamunoz/jes@v1.6.0"
+pip install "git+https://github.com/mcuestamunoz/jes@v1.6.1"
 jes check
 ```
 
-Default path: `.jes/state/<branch>.json` from git (or `default.json` / `JES_BRANCH` / `--branch`). `--state` selects another file. Missing file exits 2 with a hint to run `jes state new` or `jes state migrate`. `jes state migrate` is the only command that reads legacy `engineering_state.json`. Exit 0 is valid, 1 is an invalid state, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
+Default path: `.jes/state/<branch>.json` from git (or `default.json` / `JES_BRANCH` / `--branch`). `--state` selects another file. Missing file exits 2 with a hint to run `jes state new` or `jes state migrate`. `jes state migrate` is the only command that reads legacy `engineering_state.json`. Exit 0 is valid, 1 is an invalid state, a newer proof, or a policy violation, and 2 is a refused move, a missing or unreadable file, or a bad invocation.
 
 **CI / detached HEAD:** git checkout in CI is usually detached. Set `JES_BRANCH` (or pass `jes --branch`) so state resolves to the PR branch, not `detached-<sha>`:
 
@@ -178,6 +178,32 @@ Exit code is **2** (refusal, not an invalid schema).
 
 **Orphan state:** when git is available, `jes check` prints `WARNING: orphan state file ...` for a live `.jes/state/<branch>.json` whose branch no longer exists locally or on `origin` (exit **0** unless other problems).
 
+**Evidence:** optional `.jes/evidence.json` lists `{ "glob", "mode" }` rules, early phase first. `jes check` fails when a matching file is newer than the branch state file and prints `jes state move --mode <Mode> --trigger evidence --reason "<file>"`. It does not write state. No manifest means no evidence check. Branch `main` is skipped.
+
+**Policy (opt-in, unreleased):** optional `.jes/policy.json` turns repo invariants into `jes check` failures on the real diff `git diff <base>...HEAD` (committed changes only; commit before checking). No file means no policy check and no behavior change; a project adopts it voluntarily (`R-INT-1`). The schema is closed ([`src/jes/policy.schema.json`](src/jes/policy.schema.json)); an invalid file fails the check. Violations print `POLICY` and exit 1. State errors (`INVALID`) and stale evidence (`STALE`) are reported first.
+
+```json
+{
+  "version": "1",
+  "base": "origin/main",
+  "frozen": [
+    { "glob": "src/orchestrator.py", "mode": "delta_le_zero" },
+    { "glob": "docs/adr/**" }
+  ],
+  "max_lines": [{ "glob": "src/**/*.py", "max": 400 }],
+  "forbidden_patterns": [
+    { "glob": "src/**/*.py", "regex": "\\bprint\\(", "message": "use logging" }
+  ],
+  "scope_globs": ["src/**", "tests/**"]
+}
+```
+
+- `frozen`: `strict` (default) rejects any change to a matching file, deletion included; `delta_le_zero` rejects files whose added lines exceed deleted lines across the diff.
+- `max_lines`: rejects touched or new files whose line count at `HEAD` exceeds `max`.
+- `forbidden_patterns`: `regex` (Python `re.search`) is tested on added lines only, so existing code is not reported.
+- `scope_globs`: every changed file outside `.jes/` must match one glob (an empty list allows no code change). Globs: `**` crosses directories, `*` and `?` stay within one path segment.
+- Base: the merge-base of `HEAD` with, in order, `JES_BASE`, policy `base`, `origin/main`, local `main`. Setting `JES_BASE` or `base` disables the defaults. If no merge-base exists (no such ref, or a shallow clone) the check fails with a message; it never passes silently. In GitHub Actions use `actions/checkout` with `fetch-depth: 0`. Without an `origin`, the local `main` is the fallback, so run it from a feature branch. Uncommitted and untracked files are not part of the diff.
+
 `jes state validate` is the same check as `jes check` (both use `check_path`).
 
 `jes state show` loads the file through `read_state`, which maps legacy `movement_trigger.note` to `reason` in printed JSON only; it does not rewrite the file. `jes check` and `jes state validate` read the file as stored and reject a snapshot that still has `note` until a writer persists `reason`.
@@ -204,10 +230,10 @@ A keyword heuristic remains only in [`integrations/cursor/runtime/state_tool.py`
 
 ## Version
 
-Current release: **v1.6.0** — cycle close/archive, gate clear, state rename, orphan warnings on `jes check`  
+Current release: **v1.6.1** — optional evidence check on `jes check`  
 Status: Core in **maintenance mode**; first Cursor end-to-end validation complete without Core changes
 
-Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → `v1.5.0` Per-branch state → **`v1.6.0` Lifecycle operations**  
+Lineage: `v1.0` Foundation → `v1.1` Architecture → `v1.2` Execution model → `v1.3` Implementation validation → `v1.4.0` Optional state commands → `v1.5.0` Per-branch state → `v1.6.0` Lifecycle operations → **`v1.6.1` Evidence check**  
 (`v2.0` reserved for multi-integration portability.)
 
 Constitutional Core rule: `validation/CORE_MAINTENANCE.md`  
