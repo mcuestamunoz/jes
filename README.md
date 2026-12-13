@@ -204,6 +204,20 @@ Exit code is **2** (refusal, not an invalid schema).
 - `scope_globs`: every changed file outside `.jes/` must match one glob (an empty list allows no code change). Globs: `**` crosses directories, `*` and `?` stay within one path segment.
 - Base: the merge-base of `HEAD` with, in order, `JES_BASE`, policy `base`, `origin/main`, local `main`. Setting `JES_BASE` or `base` disables the defaults. If no merge-base exists (no such ref, or a shallow clone) the check fails with a message; it never passes silently. In GitHub Actions use `actions/checkout` with `fetch-depth: 0`. Without an `origin`, the local `main` is the fallback, so run it from a feature branch. Uncommitted and untracked files are not part of the diff.
 
+**Mechanical evidence (`jes run`, opt-in, unreleased):** `jes run -- <command> [args...]` runs the real command (no shell; arguments are passed as a list), forwards its stdout, stderr and exit code, and appends one `mechanical_evidence` line to `.jes/state/<branch>.history.jsonl` with `command`, `exit_code`, `output_sha256` (stdout then stderr), `git_commit` (`HEAD`), `dirty` and a UTC `timestamp`. Existing history lines and readers are unaffected. `dirty` comes from `git status --porcelain` and ignores `.jes/`, because `jes run` writes its own history there.
+
+**`required_commands` (policy field, optional):** a list of command strings or `{ "name": "...", "command": "..." }` rules in `.jes/policy.json`.
+
+```json
+{ "version": "1", "required_commands": ["python -m unittest discover -s tests", { "name": "lint", "command": "ruff check ." }] }
+```
+
+`jes check` requires, for each command, that its latest `jes run` record has `exit_code == 0`, `dirty == false` and `git_commit == HEAD`. A missing, failed, dirty or outdated record prints `POLICY` and exits 1. A later commit that only touches `.jes/state/` (committing the history itself) does not invalidate the record; any other commit does, so rerun `jes run`. Without `required_commands`, or without `.jes/policy.json`, nothing changes.
+
+**`jes check --strict`:** the normal check (state, evidence, policy), plus a live re-run of every `required_commands` entry in the project root; any non-zero exit fails with `POLICY` and exit 1. Nothing is recorded, and local `jes run` records are not trusted. Use it in CI on a clean runner.
+
+**CI template:** [`integrations/ci/jes-check.yml`](integrations/ci/jes-check.yml) is the official GitHub Actions workflow: `actions/checkout@v4` with `fetch-depth: 0`, an explicit `jes` install, `JES_BRANCH: ${{ github.head_ref || github.ref_name }}`, and `jes check --strict`. It has no `continue-on-error`: a failed install or token fails the job red instead of passing silently.
+
 `jes state validate` is the same check as `jes check` (both use `check_path`).
 
 `jes state show` loads the file through `read_state`, which maps legacy `movement_trigger.note` to `reason` in printed JSON only; it does not rewrite the file. `jes check` and `jes state validate` read the file as stored and reject a snapshot that still has `note` until a writer persists `reason`.

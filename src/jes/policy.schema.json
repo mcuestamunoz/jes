@@ -49,6 +49,24 @@
         }
       }
     },
+    "required_commands": {
+      "description": "Commands that must have passing `jes run` evidence at HEAD on a clean tree (re-run live by `jes check --strict`).",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["command"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "command": { "type": "string", "minLength": 1 }
+            }
+          }
+        ]
+      }
+    },
     "scope_globs": {
       "description": "Files changed outside .jes/ must match one of these globs.",
       "type": "array",

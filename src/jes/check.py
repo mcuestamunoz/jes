@@ -152,7 +152,7 @@ def orphan_state_warnings(project_root: Path) -> list[str]:
     return warnings
 
 
-def check_path(path: Path, root: Path | str | None = None) -> int:
+def check_path(path: Path, root: Path | str | None = None, strict: bool = False) -> int:
     """Return 0 valid, 1 invalid, 2 missing file or unreadable JSON."""
     from jes.branch import exit_missing_state
     from jes.state import project_root
@@ -199,7 +199,7 @@ def check_path(path: Path, root: Path | str | None = None) -> int:
         return 1
     from jes.policy import policy_problems
 
-    violations = policy_problems(project)
+    violations = policy_problems(project, path, strict=strict)
     if violations:
         print("POLICY")
         for item in violations:

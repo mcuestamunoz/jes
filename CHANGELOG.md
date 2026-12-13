@@ -6,6 +6,17 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ### Added
 
+- `jes run -- <command...>` — run a command without a shell, forward its output and exit code, and append a `mechanical_evidence` line (`command`, `exit_code`, `output_sha256`, `git_commit`, `dirty`, UTC `timestamp`) to the branch history. New module `src/jes/evidence_log.py`.
+- `.jes/policy.json` field `required_commands` (command strings or `{ name?, command }`): `jes check` fails with `POLICY` unless each has a `jes run` record with exit 0, clean tree and `git_commit == HEAD` (commits touching only `.jes/state/` do not invalidate it).
+- `jes check --strict` — also re-runs every `required_commands` entry live and fails if any exits non-zero.
+- `integrations/ci/jes-check.yml` — official CI template with `fetch-depth: 0`, explicit install, `JES_BRANCH` and `jes check --strict`, and no `continue-on-error`.
+
+### Changed
+
+- A policy that only declares `required_commands` no longer needs a resolvable git base.
+
+### Added
+
 - Optional `.jes/policy.json` (schema `policy.schema.json`, module `jes.policy`) evaluated by `jes check` on `git diff <base>...HEAD`: `frozen` (`strict` / `delta_le_zero`), `max_lines`, `forbidden_patterns` (added lines only) and `scope_globs`. Violations print `POLICY` and exit 1. Without the file, `jes check` is unchanged. Base: `JES_BASE`, policy `base`, `origin/main`, then `main`; no merge-base fails with a `fetch-depth: 0` hint.
 
 ## v1.6.1 — 2026-11-17

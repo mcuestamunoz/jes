@@ -1,0 +1,31 @@
+# Official JES CI template. Copy to .github/workflows/jes-check.yml.
+#
+# No step uses `continue-on-error`: if the install or the token fails, the job
+# fails red. Do not add it; a green job must mean `jes check --strict` passed.
+name: jes-check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  jes-check:
+    runs-on: ubuntu-latest
+    env:
+      JES_BRANCH: ${{ github.head_ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install jes
+        # Pin a tag or commit. For a private repository, provide JES_TOKEN as a secret.
+        env:
+          JES_TOKEN: ${{ secrets.JES_TOKEN }}
+        run: |
+          set -euo pipefail
+          pip install "git+https://x-access-token:${JES_TOKEN}@github.com/mcuestamunoz/jes.git@main"
+      - name: Check
+        run: jes check --strict
