@@ -165,7 +165,11 @@ def check_path(path: Path, root: Path | str | None = None, strict: bool = False)
         project = Path.cwd()
     orphan_lines = orphan_state_warnings(project)
 
+    from jes.policy import policy_problems, state_optional
+
     if not path.is_file():
+        if state_optional(project):
+            return _report_policy(policy_problems(project, path, strict=strict), orphan_lines)
         for line in orphan_lines:
             print(line)
         return exit_missing_state(path)
@@ -197,9 +201,11 @@ def check_path(path: Path, root: Path | str | None = None, strict: bool = False)
         for line in orphan_lines:
             print(line)
         return 1
-    from jes.policy import policy_problems
-
     violations = policy_problems(project, path, strict=strict)
+    return _report_policy(violations, orphan_lines)
+
+
+def _report_policy(violations: list[str], orphan_lines: list[str]) -> int:
     if violations:
         print("POLICY")
         for item in violations:

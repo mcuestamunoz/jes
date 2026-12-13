@@ -67,6 +67,16 @@
         ]
       }
     },
+    "require_state": {
+      "description": "Default true. When false, jes check evaluates the policy even if the branch has no .jes/state/<branch>.json.",
+      "type": "boolean",
+      "default": true
+    },
+    "require_state_before_code": {
+      "description": "Default false. When true, the first commit of <base>..HEAD touching the branch state file must not come after the first commit touching files outside .jes/.",
+      "type": "boolean",
+      "default": false
+    },
     "scope_globs": {
       "description": "Files changed outside .jes/ must match one of these globs.",
       "type": "array",
