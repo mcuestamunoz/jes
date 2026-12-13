@@ -4,6 +4,10 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ## Unreleased
 
+### Added
+
+- Optional `.jes/policy.json` (schema `policy.schema.json`, module `jes.policy`) evaluated by `jes check` on `git diff <base>...HEAD`: `frozen` (`strict` / `delta_le_zero`), `max_lines`, `forbidden_patterns` (added lines only) and `scope_globs`. Violations print `POLICY` and exit 1. Without the file, `jes check` is unchanged. Base: `JES_BASE`, policy `base`, `origin/main`, then `main`; no merge-base fails with a `fetch-depth: 0` hint.
+
 ## v1.6.1 — 2026-11-17
 
 ### Added

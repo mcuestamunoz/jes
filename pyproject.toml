@@ -19,4 +19,4 @@ jes = "jes.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-jes = ["engineering_state.schema.json"]
+jes = ["engineering_state.schema.json", "policy.schema.json"]
