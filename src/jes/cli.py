@@ -13,6 +13,7 @@ from pathlib import Path
 from jes.check import check_path
 from jes.evidence_log import cmd_run
 from jes.gate import cmd_gate_clear, cmd_gate_list
+from jes.hygiene import cmd_init, cmd_prune
 from jes.state import (
     MODES,
     TRIGGER_TYPES,
@@ -93,6 +94,17 @@ def _build_parser() -> argparse.ArgumentParser:
     gate_clear.add_argument("--reason", required=True, help="Audit reason for clearing the gate")
     _add_path_args(gate_clear)
 
+    init = sub.add_parser("init", help="Create .jes/ and .jes/.gitignore (idempotent)")
+    init.add_argument("--root", default=None, help="Project directory. Default: the current directory.")
+    init.add_argument("--with-policy", action="store_true", help="Also create a minimal .jes/policy.json if absent.")
+
+    prune = sub.add_parser("prune", help="Archive or delete state files of branches that no longer exist")
+    prune.add_argument("--root", default=None, help="Project directory. Default: the current directory.")
+    mode = prune.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="List what would be pruned (default).")
+    mode.add_argument("--apply", action="store_true", help="Move orphans to .jes/state/archive/.")
+    prune.add_argument("--delete", action="store_true", help="With --apply: delete orphans instead of archiving.")
+
     state = sub.add_parser("state", help="Create, move, and read Engineering State")
     state_sub = state.add_subparsers(dest="state_command", required=True)
 
@@ -171,6 +183,10 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.command == "init":
+        return cmd_init(args.root, with_policy=args.with_policy)
+    if args.command == "prune":
+        return cmd_prune(args.root, apply=args.apply, delete=args.delete)
     branch = getattr(args, "branch", None)
     path = resolve_state_path(getattr(args, "state", None), getattr(args, "root", None), branch)
     root = getattr(args, "root", None)

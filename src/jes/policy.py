@@ -102,6 +102,58 @@ def required_commands(policy: dict) -> list[str]:
 DIFF_RULES = ("frozen", "max_lines", "forbidden_patterns", "scope_globs")
 
 
+def state_required(policy: dict) -> bool:
+    return policy.get("require_state", True) is not False
+
+
+def state_optional(project: Path) -> bool:
+    """True when a valid policy sets ``require_state: false``."""
+    path = policy_path(project)
+    if not path.is_file():
+        return False
+    policy, errors = load_policy(path)
+    return policy is not None and not errors and not state_required(policy)
+
+
+def _commit_files(project: Path, base: str) -> tuple[list[tuple[str, set[str]]], str | None]:
+    result = _git(project, "log", "--reverse", "--no-renames", "--name-only", "--format=%x00%H", f"{base}..HEAD")
+    if result.returncode != 0:
+        return [], f"require_state_before_code: git log failed: {result.stderr.decode().strip()}"
+    commits: list[tuple[str, set[str]]] = []
+    for chunk in result.stdout.decode("utf-8", errors="replace").split("\0"):
+        lines = [ln for ln in chunk.splitlines() if ln]
+        if lines:
+            commits.append((lines[0], set(lines[1:])))
+    return commits, None
+
+
+def state_before_code_errors(project: Path, base: str, state_file: Path | None) -> list[str]:
+    if state_file is None:
+        return ["require_state_before_code: no state file path to inspect"]
+    try:
+        rel = state_file.resolve().relative_to(project.resolve()).as_posix()
+    except ValueError:
+        return [f"require_state_before_code: state file {state_file} is outside the project"]
+    commits, error = _commit_files(project, base)
+    if error:
+        return [error]
+    state_idx = next((i for i, (_, files) in enumerate(commits) if rel in files), None)
+    code_idx = next(
+        (i for i, (_, files) in enumerate(commits) if any(not f.startswith(".jes/") for f in files)),
+        None,
+    )
+    if code_idx is None:
+        return []
+    if state_idx is None:
+        return [f"require_state_before_code: no commit in the branch adds {rel}, but code was committed"]
+    if code_idx < state_idx:
+        return [
+            f"require_state_before_code: code commit {commits[code_idx][0][:8]} precedes "
+            f"the first commit of {rel} ({commits[state_idx][0][:8]})"
+        ]
+    return []
+
+
 def _git(project: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(["git", *args], cwd=project, capture_output=True, check=False)
 
@@ -208,7 +260,7 @@ def scope_errors(changes: list[Change], globs: list[str]) -> list[str]:
     return errors
 
 
-def evaluate(project: Path, policy: dict) -> list[str]:
+def evaluate(project: Path, policy: dict, state_file: Path | None = None) -> list[str]:
     base, error = resolve_base(project, policy.get("base"))
     if error or base is None:
         return [error or "policy: no base"]
@@ -220,6 +272,8 @@ def evaluate(project: Path, policy: dict) -> list[str]:
     errors += forbidden_errors(project, base, changes, policy.get("forbidden_patterns", []))
     if "scope_globs" in policy:
         errors += scope_errors(changes, policy["scope_globs"])
+    if policy.get("require_state_before_code") is True:
+        errors += state_before_code_errors(project, base, state_file)
     return errors
 
 
@@ -233,8 +287,13 @@ def policy_problems(project: Path, state_file: Path | None = None, strict: bool 
         return errors
     commands = required_commands(policy)
     problems: list[str] = []
-    if not commands or any(key in policy for key in DIFF_RULES) or "base" in policy:
-        problems += evaluate(project, policy)
+    if (
+        not commands
+        or any(key in policy for key in DIFF_RULES)
+        or "base" in policy
+        or policy.get("require_state_before_code") is True
+    ):
+        problems += evaluate(project, policy, state_file)
     if commands:
         from jes import evidence_log
 

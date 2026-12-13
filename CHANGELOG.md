@@ -6,6 +6,11 @@ All notable changes to the JARVIS Engineering System (JES) are documented in thi
 
 ### Added
 
+- `.jes/policy.json` option `require_state_before_code` (default `false`): `jes check` inspects `<base>..HEAD` and fails with `POLICY` when a commit with changes outside `.jes/` precedes the first commit that touches the branch state file. A single commit (or squash) that carries both passes.
+- `.jes/policy.json` option `require_state` (default `true`): with `false`, `jes check` evaluates the policy diff rules and `required_commands` even when the branch has no `.jes/state/<branch>.json`. An existing state file is still validated.
+- `jes init [--root] [--with-policy]` (idempotent): creates `.jes/` and `.jes/.gitignore` ignoring `artifacts/`; `--with-policy` adds a minimal `.jes/policy.json` if none exists. Tracked files are never removed.
+- `jes prune [--dry-run | --apply [--delete]]`: lists (default), archives to `.jes/state/archive/`, or deletes `.jes/state/<branch>.json` and `.history.jsonl` files whose branch is not a local or `origin/` ref. `main`, `default`, `detached-*` and `archive/` are never touched. New module `src/jes/hygiene.py`.
+
 - `jes run -- <command...>` — run a command without a shell, forward its output and exit code, and append a `mechanical_evidence` line (`command`, `exit_code`, `output_sha256`, `git_commit`, `dirty`, UTC `timestamp`) to the branch history. New module `src/jes/evidence_log.py`.
 - `.jes/policy.json` field `required_commands` (command strings or `{ name?, command }`): `jes check` fails with `POLICY` unless each has a `jes run` record with exit 0, clean tree and `git_commit == HEAD` (commits touching only `.jes/state/` do not invalidate it).
 - `jes check --strict` — also re-runs every `required_commands` entry live and fails if any exits non-zero.
