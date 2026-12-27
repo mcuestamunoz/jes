@@ -11,7 +11,7 @@ Keep it short. One friction → one consequence → one optional idea.
 ## YYYY-MM-DD
 
 Proyecto:
-Jarvis
+SelfMold
 
 Problema observado:
 

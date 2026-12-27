@@ -7,7 +7,7 @@ PR #3 / tag `v1.3`: Core validated + first Cursor materialization.
 ## Current
 
 ```text
-Develop Jarvis with JES
+Develop SelfMold with JES
         ↓
 Record Field Notes (validation/FIELD_NOTES.md)
 ```
