@@ -14,7 +14,7 @@ The JARVIS Engineering System (JES) is an engineering system designed to organiz
 
 > **JES is an engineering system validated by incremental implementation.**
 
-JARVIS is the main project developed under JES, but not the only one.
+SelfMold is the main project developed under JES, but not the only one.
 
 It is not a set of tools.  
 It is not a theoretical methodology.  
@@ -94,21 +94,23 @@ If no, it does not.
 
 ---
 
-## 7. Relationship with JARVIS
+## 7. Relationship with SelfMold
 
-JES and JARVIS are separate systems with a one-way relationship:
+JES and SelfMold are separate systems with a one-way relationship:
 
 ```text
 JES (Engineering System)
         |
         | develops
         v
-JARVIS (Software Product)
+SelfMold (Software Product)
 ```
 
-JARVIS references JES in its documentation, but there is no technical dependency.
+SelfMold references JES in its documentation, but there is no technical dependency.
 
-JES can exist without JARVIS. JARVIS can be developed without JES. Together, they form a strong engineering environment for complex projects.
+JES can exist without SelfMold. SelfMold can be developed without JES. Together, they form a strong engineering environment for complex projects.
+
+SelfMold is the current name of the product formerly documented here as JARVIS. Repository: [`mcuestamunoz/SelfMold`](https://github.com/mcuestamunoz/SelfMold). Package, CLI, and MCP: `selfmold`. Environment variables: `SELFMOLD_*`. C++ namespace: `selfmold::fc`. UI package: `selfmold-app`. CLI prompt: `SelfMold >`. Internal classes stay neutral: `Orchestrator`, `LLMInterface`, `SessionManager`. Ontology keys: `topics`, `gaps`, `relevance`.
 
 ---
 

@@ -46,7 +46,7 @@ If no cell failed, there is no Core change.
 
 ## What continues outside Core (after v1.3)
 
-- Develop Jarvis **with** JES (intent language, not Operation names)
+- Develop SelfMold **with** JES (intent language, not Operation names)
 - Record friction in `FIELD_NOTES.md`
 - Consolidate personal flow from those notes
 - Design Engineer Interface only from demonstrated needs (**P9**)

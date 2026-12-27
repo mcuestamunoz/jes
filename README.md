@@ -264,7 +264,7 @@ Release evidence: `validation/MILESTONE_v13_first_implementation_validation.md`
 Matrix: `validation/MATRIX.md`
 
 Next phase (in practice): `validation/PHASE_3_ENGINEERING_WORKFLOW.md`  
-— Discover real Engineer workflow by building Jarvis with JES; log friction in `validation/FIELD_NOTES.md`.
+— Discover real Engineer workflow by building SelfMold with JES; log friction in `validation/FIELD_NOTES.md`.
 
 See `CHANGELOG.md` for release notes.
 

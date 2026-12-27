@@ -23,7 +23,7 @@ Shared Core references:
 ## Status
 
 **Contracts (v0)** in this directory.  
-**Runtime (manual):** sibling project `../../../jes-bot/` (Agent SDK; GitHub [`mcuestamunoz/jes-bot`](https://github.com/mcuestamunoz/jes-bot)) — orchestrator + Cloud Agents on the target project (today: Jarvis). Not inside Jarvis product tree. Not deployed; first launches are `agent-sdk dev` / `run` by hand.
+**Runtime (manual):** sibling project `../../../jes-bot/` (Agent SDK; GitHub [`mcuestamunoz/jes-bot`](https://github.com/mcuestamunoz/jes-bot)) — orchestrator + Cloud Agents on the target project (today: SelfMold, [`mcuestamunoz/SelfMold`](https://github.com/mcuestamunoz/SelfMold)). Not inside the SelfMold product tree. Not deployed; first launches are `agent-sdk dev` / `run` by hand.
 
 Field justification: `../../validation/FIELD_NOTES.md` (2026-11-01).
 
@@ -70,6 +70,6 @@ The last two rows name operations, not tools. Which integration runs Implement o
 
 This directory must not redefine JES principles, workflows, cognition, state, or governance.
 
-It must not place Jarvis (or any product) roadmap inside JES Core.
+It must not place SelfMold (or any product) roadmap inside JES Core.
 
 It must reference and implement JES, not replace it.

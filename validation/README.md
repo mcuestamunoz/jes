@@ -30,7 +30,7 @@ Also see:
 - `MILESTONE_core_v12_first_implementation.md`
 - `MILESTONE_core_validated_read_and_transform.md`
 - `MILESTONE_ecosystem_phase.md`
-- `PHASE_3_ENGINEERING_WORKFLOW.md` — practice phase (discover workflow via Jarvis)
+- `PHASE_3_ENGINEERING_WORKFLOW.md` — practice phase (discover workflow via SelfMold)
 - `FIELD_NOTES.md` — session evidence for future interface design
 
 Rule:

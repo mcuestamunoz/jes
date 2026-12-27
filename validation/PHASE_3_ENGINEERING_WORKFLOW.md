@@ -11,7 +11,7 @@ Not:
 
 But:
 
-> **Discover the Engineer’s real workflow by using JES while building real projects (starting with Jarvis).**
+> **Discover the Engineer’s real workflow by using JES while building real projects (starting with SelfMold).**
 
 The interface will be designed later — from field evidence, not brainstorming.
 
@@ -20,7 +20,7 @@ The interface will be designed later — from field evidence, not brainstorming.
 Treat JES as already real. Start sessions with a Cycle Intent, not with Operation names:
 
 ```text
-Project: Jarvis
+Project: SelfMold
 
 Cycle Intent:
 Implementar el sistema de simulación aerodinámica.
@@ -43,9 +43,9 @@ Then work as an engineer:
 
 You do **not** type `Research`, `Plan`, or `Build`.
 
-## Dual output of every Jarvis hour
+## Dual output of every SelfMold hour
 
-1. Progress on **Jarvis**
+1. Progress on **SelfMold**
 2. Evidence for **JES** (what the Engineer needed and lacked)
 
 Those are not two projects. One feeds the other.
@@ -60,7 +60,7 @@ Example shape:
 Fecha
 
 Proyecto:
-Jarvis
+SelfMold
 
 Problema observado:
 He perdido el contexto después de dos días.
@@ -80,7 +80,7 @@ No note → no interface feature. (**P9**)
 JES Core                 ✅
 Cursor Runtime           ✅
         ↓
-Develop Jarvis with JES  ← here
+Develop SelfMold with JES  ← here
         ↓
 Daily Field Notes
         ↓
@@ -100,7 +100,7 @@ JES Desktop (voice, HUD, projector…) — much later
 
 ## Success signal
 
-After sustained Jarvis work, Field Notes contain recurring needs (context restore, open questions, blockers, “where are we?”).  
+After sustained SelfMold work, Field Notes contain recurring needs (context restore, open questions, blockers, “where are we?”).  
 Those recurrences become the input to interface design — not the other way around.
 
 ## Related

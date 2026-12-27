@@ -16,7 +16,7 @@ Core contracts stay tool-agnostic. Integrations declare Available Operations and
 | Integration | Status | Notes |
 |---|---|---|
 | Claude Code (or other) | Not started | Only after Field Notes show a demonstrated gap (`../validation/FIELD_NOTES.md`) |
-| Agent SDK runtime / policies | Not started | After WO practice in a real project (Jarvis); no premature `bot/` package in Core |
+| Agent SDK runtime / policies | Not started | After WO practice in a real project (SelfMold); no premature `bot/` package in Core |
 
 ## Rules
 
